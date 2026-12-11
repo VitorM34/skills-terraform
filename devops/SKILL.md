@@ -10,7 +10,7 @@ Esta skill **não tem regras próprias**. Ela escolhe a skill de DevOps do prove
 | Argumento | Skill |
 |---|---|
 | `digitalocean` | `devops-digitalocean` |
-| `aws` | ainda não existe: avise o usuário, não invente |
+| `aws` | `devops-aws` |
 | `azure` | ainda não existe: avise o usuário, não invente |
 | ausente | pergunte qual nuvem |
 
