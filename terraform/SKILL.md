@@ -16,7 +16,7 @@ O primeiro argumento é a nuvem. O resto é o pedido.
 | Argumento | Skill do provider |
 |---|---|
 | `digitalocean` | `terraform-digitalocean` |
-| `aws` | ainda não existe: avise o usuário e não invente |
+| `aws` | `terraform-aws`; se o segundo argumento for um serviço (ex.: `/terraform aws s3`), a skill `terraform-aws-<serviço>` (`vpc`, `security-groups`, `ec2`, `autoscaling`, `alb`, `ecs`, `ecr`, `eks`, `s3`, `rds`, `aurora`, `elasticache`, `iam`, `route53-acm`, `cloudwatch`, `lambda`, `cloudfront`, `sqs-sns`, `governance`) |
 | `azure` | ainda não existe: avise o usuário e não invente |
 | ausente | pergunte qual nuvem |
 
