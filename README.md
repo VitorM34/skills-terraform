@@ -8,6 +8,7 @@ Skills para o Claude Code criar e revisar infraestrutura com **Terraform**. Todo
 |---|---|---|
 | `devops` | Roteador: `/devops <nuvem> <pedido>` para projetar e montar infraestrutura | este conjunto |
 | `devops-digitalocean` | Engenheiro de DevOps da DigitalOcean: arquitetura que escala (VPC, firewall, autoscale, load balancer, banco, alertas) e Terraform | Docs da DigitalOcean |
+| `devops-aws` | Engenheiro de DevOps da AWS: arquitetura que escala (VPC multi-AZ, NAT, ALB, Auto Scaling, RDS, S3, alarmes) e Terraform | Docs da AWS e do provider |
 | `terraform` | Roteador: `/terraform <nuvem> <pedido>` para o código Terraform | este conjunto |
 | `terraform-project-structure` | Arquivos, nomes, formatação, versões, lock file, ambientes | Style Guide |
 | `terraform-modules` | Estrutura, providers, composição e refatoração de módulos | Modules develop |
@@ -19,7 +20,37 @@ Skills para o Claude Code criar e revisar infraestrutura com **Terraform**. Todo
 | `terraform-ci-cd` | `plan`/`apply` em automação | Tutorial de automação |
 | `terraform-digitalocean` | Referência dos recursos do provider (VPC, Droplet, DOKS, bancos, Spaces, DNS) | Docs do provider |
 
-Próximas: `devops-aws`, `devops-azure` (cada uma com sua referência de recursos).
+| `terraform-aws` | Referência dos recursos do provider AWS (rede, EC2, Auto Scaling, ALB, RDS, Aurora, S3, Route 53, IAM, ECS, EKS, ECR, Lambda, CloudFront, WAF, ElastiCache, SQS, Backup, CloudTrail) | Docs do provider |
+
+### AWS: uma skill por serviço
+
+Cada uma explica como construir o serviço com Terraform: decisões, ordem dos recursos, código base da documentação, armadilhas e checklist.
+
+| Skill | Serviço |
+|---|---|
+| `terraform-aws-vpc` | VPC, subnets, NAT, rotas, endpoints, Flow Logs |
+| `terraform-aws-security-groups` | Security groups |
+| `terraform-aws-ec2` | EC2, EBS, Session Manager |
+| `terraform-aws-autoscaling` | Auto Scaling Group, launch template |
+| `terraform-aws-alb` | Elastic Load Balancing (ALB, notas de NLB) |
+| `terraform-aws-ecs` | ECS com Fargate |
+| `terraform-aws-ecr` | ECR |
+| `terraform-aws-eks` | EKS |
+| `terraform-aws-s3` | S3 |
+| `terraform-aws-rds` | RDS e RDS Proxy |
+| `terraform-aws-aurora` | Aurora |
+| `terraform-aws-elasticache` | ElastiCache (Valkey/Redis) |
+| `terraform-aws-iam` | IAM, KMS, Secrets Manager |
+| `terraform-aws-route53-acm` | Route 53 e ACM |
+| `terraform-aws-cloudwatch` | Alarmes, SNS, log groups |
+| `terraform-aws-lambda` | Lambda e API Gateway HTTP |
+| `terraform-aws-cloudfront` | CloudFront e WAF |
+| `terraform-aws-sqs-sns` | SQS e SNS |
+| `terraform-aws-governance` | CloudTrail, Config, GuardDuty, Backup, Organizations |
+
+Uso: `/terraform-aws-s3 crie um bucket para uploads` ou `/terraform aws s3 ...`.
+
+Próxima: `devops-azure` (com `terraform-azure` como referência de recursos).
 
 ## Instalação
 
