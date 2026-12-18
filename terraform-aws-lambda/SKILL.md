@@ -18,7 +18,7 @@ Fontes (lidas em 09/12/2026): Lambda Developer Guide (`best-practices`, `configu
 ## 2. Argumentos do provider
 
 - `aws_lambda_function`: `function_name`, `role`; um entre `filename`, `image_uri`, `s3_bucket`; `handler` e `runtime` em Zip. Padrões: `memory_size` 128 MB (até 32.768), `timeout` **3 s** (faixa de 1 a 5400 segundo a doc do provider), `reserved_concurrent_executions` -1, `package_type` Zip. `vpc_config { subnet_ids, security_group_ids }`, `tracing_config.mode`, `logging_config`, até 5 `layers`.
-- `aws_lambda_permission`: `action` (ex.: `lambda:InvokeFunction`), `function_name`, `principal`, `source_arn` (restrinja ao recurso que invoca).
+- `aws_lambda_permission`: `action`, `function_name`, `principal`, `source_arn` (restrinja ao recurso que invoca).
 - `aws_lambda_event_source_mapping`: `function_name`, `event_source_arn`; `batch_size` padrão 10 para SQS; `scaling_config.maximum_concurrency` (SQS, mínimo 2).
 - `aws_lambda_alias`: `name`, `function_name`, `function_version`; `routing_config` para pesos entre versões.
 - API HTTP: `aws_apigatewayv2_api` (`protocol_type = "HTTP"`), `aws_apigatewayv2_integration` (`AWS_PROXY`; `payload_format_version` padrão `1.0`; timeout 30 s), `aws_apigatewayv2_route` (`route_key`, `target = "integrations/<id>"`, `authorization_type` padrão `NONE`), `aws_apigatewayv2_stage` (`auto_deploy` padrão false; `access_log_settings`).
