@@ -28,8 +28,8 @@ Fontes (lidas em 09/12/2026): EC2 Auto Scaling User Guide (`launch-templates`, `
 ## 3. Código base (exemplos da documentação do provider)
 
 ```hcl
-resource "aws_launch_template" "foobar" {
-  name_prefix   = "foobar"
+resource "aws_launch_template" "example" {
+  name_prefix   = "example"
   image_id      = "ami-1a2b3c"
   instance_type = "t2.micro"
 }
@@ -90,6 +90,6 @@ Os exemplos da doc usam `availability_zones`; em VPC, use `vpc_zone_identifier =
 - [ ] Subnets privadas em 2+ AZs
 - [ ] `health_check_type = "ELB"` com target group do ALB
 - [ ] Target tracking + default instance warmup configurado
-- [ ] Monitoramento detalhado ligado no template
+- [ ] Monitoramento detalhado ligado (o launch template tem bloco `monitoring { enabled = true }` no exemplo da doc)
 - [ ] Sem `desired_capacity` quando há política
 - [ ] Tags propagadas manualmente (sem `default_tags`)
