@@ -21,7 +21,7 @@ Fontes (docs.aws.amazon.com/AmazonRDS/latest/UserGuide/, lidas em 09/12/2026): `
 
 ## Backups e exclusão
 
-- Backups automáticos são snapshots incrementais da instância; manuais: até 100 por região e não somem com a instância. A página não dá retenção padrão nem máxima. **O provider documenta `backup_retention_period` de 0 a 35 com padrão 0 (sem backup automático)**: declare um valor explícito. Deve ser maior que 0 para ter réplica, atualização com baixo downtime ou blue/green.
+- Backups automáticos são snapshots incrementais da instância; manuais: até 100 por região e não somem com a instância. A página não dá retenção padrão nem máxima. **O provider documenta `backup_retention_period` de 0 a 35 com padrão 0 (a página do provider não explica o efeito do 0)**: declare um valor explícito. Deve ser maior que 0 para ter réplica, atualização com baixo downtime ou blue/green.
 - `deletion_protection` (padrão false no provider; ligado por padrão no console) impede apagar. Ao apagar, o snapshot final é opcional na AWS; no provider `skip_final_snapshot` padrão false, então **`final_snapshot_identifier` é obrigatório**. Backups automáticos retidos: até 40 por região.
 
 ## Criptografia
