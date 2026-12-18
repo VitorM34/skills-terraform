@@ -1,6 +1,6 @@
 ---
 name: devops-aws
-description: Engenheiro de DevOps para a AWS usando Terraform - projeta e escreve uma infraestrutura básica que escala (VPC multi-AZ com subnets públicas e privadas, NAT, security groups encadeados, Application Load Balancer, Auto Scaling Group com launch template, RDS em subnets privadas, S3, Route 53 e ACM, alarmes CloudWatch, state remoto em S3), decidindo como escalar com base na documentação da AWS e da HashiCorp. Use quando o usuário pedir uma infra na AWS (ex.: /devops aws ...) ou para revisar a arquitetura de uma existente. Escreve e valida o código, mas nunca roda terraform apply sem pedido.
+description: Engenheiro de DevOps para a AWS usando Terraform - projeta e escreve uma infraestrutura que escala (VPC multi-AZ com subnets públicas e privadas, NAT, security groups encadeados, ALB, Auto Scaling ou ECS/EKS, RDS ou Aurora em subnets privadas, S3, Route 53 e ACM, CloudFront, alarmes CloudWatch, backup e auditoria, state remoto em S3), decidindo como escalar com base na documentação da AWS e da HashiCorp e chamando a skill terraform-aws-<serviço> de cada serviço. Use quando o usuário pedir uma infra na AWS (ex.: /devops aws ...) ou para revisar a arquitetura de uma existente. Escreve e valida o código, mas nunca roda terraform apply sem pedido.
 ---
 
 # DevOps na AWS (com Terraform)

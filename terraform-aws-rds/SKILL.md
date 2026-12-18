@@ -60,7 +60,7 @@ Argumentos que o exemplo omite e que **devem ser declarados** (padrões do provi
 | `db_subnet_group_name`, `vpc_security_group_ids` | rede privada e SG próprio |
 | `multi_az = true` | alta disponibilidade (sem padrão documentado) |
 | `storage_encrypted = true` (false), `kms_key_id` | só dá para definir na criação |
-| `backup_retention_period` (**0 = sem backup**; 0 a 35) | ligar backups; precisa ser > 0 para réplica e blue/green |
+| `backup_retention_period` (padrão **0**; faixa 0 a 35) | a página do provider não diz o efeito do 0; declare um valor > 0 (obrigatório para réplica, baixo downtime e blue/green) e confirme o comportamento na AWS |
 | `deletion_protection = true` (false) | evita exclusão acidental |
 | `final_snapshot_identifier` | obrigatório porque `skip_final_snapshot` é false |
 | `publicly_accessible = false` (false) | deixar explícito |
@@ -76,7 +76,7 @@ Argumentos que o exemplo omite e que **devem ser declarados** (padrões do provi
 - `aws_db_parameter_group`: `apply_method` padrão `immediate` gera diff perpétuo com parâmetros padrão da AWS (use `pending-reboot` ou remova); mudar `family` recria (use `create_before_destroy` + `name_prefix`).
 - `apply_immediately = true` pode causar breve downtime; remover `replicate_source_db` promove a réplica.
 - Trocar o plano (classe) substitui nós e pode cortar conexões brevemente; aumentar só armazenamento não corta.
-- Destruir o cluster com backups automáticos não retidos apaga os backups (`delete_automated_backups` padrão true).
+- `delete_automated_backups` tem padrão true no provider; a página da AWS de exclusão trata a retenção de backups automáticos como opcional ("retain automated backups"): decida isso com o usuário antes de apagar a instância.
 
 ## 6. Checklist
 

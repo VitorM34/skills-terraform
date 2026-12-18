@@ -79,7 +79,7 @@ resource "aws_iam_role" "role" {
 
 A doc também mostra `ami = "resolve:ssm:/aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-x86_64"`. AMI, tipo e nomes são do exemplo. Para o Session Manager, anexe ao role a policy gerenciada `arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore` com `aws_iam_role_policy_attachment`.
 
-Argumentos que a instância de produção deve declarar (todos existem no provider): `subnet_id` (privada), `vpc_security_group_ids`, `iam_instance_profile`, `root_block_device { encrypted = true }` (padrão é **false**), `metadata_options`, `monitoring` (monitoramento detalhado, necessário para alarmes e escala por minuto), `user_data`.
+Argumentos que a instância de produção deve declarar (todos existem no provider): `subnet_id` (privada), `vpc_security_group_ids`, `iam_instance_profile`, `root_block_device { encrypted = true }` (padrão é **false**), `metadata_options`, `monitoring` (existe no provider; a AWS pede monitoramento detalhado para métricas de 1 minuto, mas a página `r/instance` lida não explica o efeito do argumento: confirme), `user_data`.
 
 ## 4. Session Manager (acesso sem SSH)
 
@@ -107,6 +107,6 @@ Argumentos que a instância de produção deve declarar (todos existem no provid
 - [ ] Subnet privada + SG próprio sem SSH aberto
 - [ ] Instance profile com `AmazonSSMManagedInstanceCore` (acesso por Session Manager)
 - [ ] Disco raiz e volumes com `encrypted = true`
-- [ ] AMI por data source ou SSM, não ID fixo sem motivo
-- [ ] `monitoring = true` se houver alarmes ou escala
+- [ ] AMI por data source ou parâmetro SSM, como nos exemplos da doc
+- [ ] Monitoramento detalhado se houver alarmes ou escala por minuto (a AWS pede isso; confirme na página `r/instance` qual argumento o liga)
 - [ ] Mais de uma instância? Use launch template + ASG

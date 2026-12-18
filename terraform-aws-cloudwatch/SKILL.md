@@ -51,7 +51,7 @@ resource "aws_cloudwatch_log_group" "yada" {
 }
 ```
 
-Limiar 80 e período 120 são do exemplo (e 120 s exige monitoramento detalhado na EC2). Adicione `dimensions` (ex.: `AutoScalingGroupName`, `LoadBalancer`, `DBInstanceIdentifier`) e `alarm_actions = [aws_sns_topic.x.arn]`.
+Limiar 80 e período 120 são do exemplo (e 120 s exige monitoramento detalhado na EC2). O argumento `dimensions` existe no provider (os nomes das dimensões de cada serviço não estavam nas páginas lidas: consulte a doc do namespace) e `alarm_actions` recebe o ARN do tópico SNS (`aws_sns_topic.x.arn`).
 
 ## 4. Armadilhas do provider
 

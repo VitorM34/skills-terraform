@@ -1,6 +1,6 @@
 ---
 name: terraform-aws
-description: Referência dos recursos do provider hashicorp/aws para Terraform - configuração e autenticação do provider, default_tags, VPC, subnets, NAT, security groups, EC2, launch template, Auto Scaling, Application Load Balancer, RDS, S3, Route 53, ACM, IAM, KMS, CloudWatch e SNS, com argumentos, padrões e avisos da documentação. Use quando a tarefa escrever ou revisar Terraform para a AWS e precisar dos argumentos exatos de um recurso; para projetar uma infra completa use /devops aws.
+description: Referência dos recursos do provider hashicorp/aws para Terraform - configuração e autenticação do provider, default_tags e, com argumentos, padrões e avisos da documentação, VPC, subnets, NAT, security groups, EC2, launch template, Auto Scaling, load balancer, RDS, Aurora, S3, Route 53, ACM, IAM, KMS, CloudWatch, SNS, SQS, ECS, ECR, EKS, Lambda, API Gateway, CloudFront, WAF, ElastiCache, RDS Proxy, VPC endpoints, CloudTrail, Config, GuardDuty e Backup. Use quando a tarefa escrever ou revisar Terraform para a AWS e precisar dos argumentos exatos de um recurso; para construir um serviço use a skill terraform-aws-<serviço> e, para projetar uma infra completa, /devops aws.
 ---
 
 # Terraform na AWS: referência de recursos
