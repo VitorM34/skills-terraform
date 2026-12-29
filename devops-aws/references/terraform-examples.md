@@ -180,7 +180,7 @@ resource "aws_lb_listener" "front_end" {
   load_balancer_arn = aws_lb.front_end.arn
   port              = "443"
   protocol          = "HTTPS"
-  ssl_policy        = "ELBSecurityPolicy-2016-08"
+  ssl_policy        = "ELBSecurityPolicy-TLS13-1-2-Res-PQ-2025-09"
   certificate_arn   = "arn:aws:iam::187416307283:server-certificate/test_cert_rab3wuqwgja25ct3n4jdj2tzu4"
 
   default_action {
@@ -190,7 +190,7 @@ resource "aws_lb_listener" "front_end" {
 }
 ```
 
-`ssl_policy = "ELBSecurityPolicy-2016-08"` é o valor do exemplo (também o padrão do provider); confira a política TLS atual na documentação da AWS antes de usar em produção.
+Declare `ssl_policy` sempre: o padrão do provider (`ELBSecurityPolicy-2016-08`) ainda aceita TLS 1.0 e 1.1. Exemplo completo, com redirect, em `terraform-aws-alb`.
 
 ## RDS
 
