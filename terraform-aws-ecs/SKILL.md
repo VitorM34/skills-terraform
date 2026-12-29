@@ -27,11 +27,59 @@ Fontes (lidas em 09/12/2026): ECS Developer Guide (`fargate-task-networking`, `t
 6. `aws_ecs_service` (subnets privadas, SG, `load_balancer`, circuit breaker)
 7. `aws_appautoscaling_target` + `aws_appautoscaling_policy`
 
-## 3. Código base (exemplos da documentação do provider)
+## 3. Código base: serviço Fargate atrás do ALB
+
+Montado a partir dos argumentos da documentação do provider (conferidos em 28/12/2026). Passa no `terraform fmt`; **ainda não passou no `terraform validate`**. As `variable` são o que vem de outras partes da infra.
 
 ```hcl
-resource "aws_ecs_cluster" "foo" {
-  name = "white-hart"
+
+variable "region" { type = string }
+variable "image" { type = string }
+variable "private_subnet_ids" { type = list(string) }
+variable "service_security_group_id" { type = string }
+variable "target_group_arn" { type = string }
+
+data "aws_caller_identity" "current" {}
+
+data "aws_iam_policy_document" "assume_ecs" {
+  statement {
+    actions = ["sts:AssumeRole"]
+
+    principals {
+      type        = "Service"
+      identifiers = ["ecs-tasks.amazonaws.com"]
+    }
+
+    condition {
+      test     = "StringEquals"
+      variable = "aws:SourceAccount"
+      values   = [data.aws_caller_identity.current.account_id]
+    }
+  }
+}
+
+resource "aws_iam_role" "execution" {
+  name               = "app-ecs-execution"
+  assume_role_policy = data.aws_iam_policy_document.assume_ecs.json
+}
+
+resource "aws_iam_role_policy_attachment" "execution" {
+  role       = aws_iam_role.execution.name
+  policy_arn = "arn:aws:iam::aws:policy/service-role/AmazonECSTaskExecutionRolePolicy"
+}
+
+resource "aws_iam_role" "task" {
+  name               = "app-ecs-task"
+  assume_role_policy = data.aws_iam_policy_document.assume_ecs.json
+}
+
+resource "aws_cloudwatch_log_group" "app" {
+  name              = "/ecs/app"
+  retention_in_days = 30
+}
+
+resource "aws_ecs_cluster" "main" {
+  name = "app"
 
   setting {
     name  = "containerInsights"
@@ -39,28 +87,95 @@ resource "aws_ecs_cluster" "foo" {
   }
 }
 
-resource "aws_ecs_cluster_capacity_providers" "example" {
-  cluster_name = aws_ecs_cluster.example.name
+resource "aws_ecs_task_definition" "app" {
+  family                   = "app"
+  requires_compatibilities = ["FARGATE"]
+  network_mode             = "awsvpc"
+  cpu                      = "256"
+  memory                   = "512"
+  execution_role_arn       = aws_iam_role.execution.arn
+  task_role_arn            = aws_iam_role.task.arn
 
-  capacity_providers = ["FARGATE"]
-
-  default_capacity_provider_strategy {
-    base              = 1
-    weight            = 100
-    capacity_provider = "FARGATE"
+  runtime_platform {
+    operating_system_family = "LINUX"
+    cpu_architecture        = "X86_64"
   }
+
+  container_definitions = jsonencode([
+    {
+      name         = "app"
+      image        = var.image
+      essential    = true
+      portMappings = [{ containerPort = 8080 }]
+      logConfiguration = {
+        logDriver = "awslogs"
+        options = {
+          "awslogs-group"         = aws_cloudwatch_log_group.app.name
+          "awslogs-region"        = var.region
+          "awslogs-stream-prefix" = "app"
+        }
+      }
+    }
+  ])
 }
 
-resource "aws_appautoscaling_target" "ecs_target" {
-  max_capacity       = 4
-  min_capacity       = 1
-  resource_id        = "service/${aws_ecs_cluster.example.name}/${aws_ecs_service.example.name}"
+resource "aws_ecs_service" "app" {
+  name            = "app"
+  cluster         = aws_ecs_cluster.main.id
+  task_definition = aws_ecs_task_definition.app.arn
+  desired_count   = 2
+  launch_type     = "FARGATE"
+
+  network_configuration {
+    subnets          = var.private_subnet_ids
+    security_groups  = [var.service_security_group_id]
+    assign_public_ip = false
+  }
+
+  load_balancer {
+    target_group_arn = var.target_group_arn
+    container_name   = "app"
+    container_port   = 8080
+  }
+
+  deployment_circuit_breaker {
+    enable   = true
+    rollback = true
+  }
+
+  lifecycle {
+    ignore_changes = [desired_count]
+  }
+
+  depends_on = [aws_iam_role_policy_attachment.execution]
+}
+
+resource "aws_appautoscaling_target" "app" {
+  min_capacity       = 2
+  max_capacity       = 6
+  resource_id        = "service/${aws_ecs_cluster.main.name}/${aws_ecs_service.app.name}"
   scalable_dimension = "ecs:service:DesiredCount"
   service_namespace  = "ecs"
 }
+
+resource "aws_appautoscaling_policy" "cpu" {
+  name               = "cpu-target"
+  policy_type        = "TargetTrackingScaling"
+  resource_id        = aws_appautoscaling_target.app.resource_id
+  scalable_dimension = aws_appautoscaling_target.app.scalable_dimension
+  service_namespace  = aws_appautoscaling_target.app.service_namespace
+
+  target_tracking_scaling_policy_configuration {
+    target_value = 60
+
+    predefined_metric_specification {
+      predefined_metric_type = "ECSServiceAverageCPUUtilization"
+    }
+  }
+}
 ```
 
-A task definition de exemplo da doc é Fargate com Windows (`operating_system_family = "WINDOWS_SERVER_2019_CORE"`, `cpu_architecture = "X86_64"` ou `ARM64`); o valor de `operating_system_family` para Linux não estava no trecho lido: confira na página `r/ecs_task_definition` antes de escrever. `container_definitions` é JSON (aspas internas com escape). O exemplo de `aws_ecs_service` da doc usa EC2 com `iam_role` e `ordered_placement_strategy`, que **não se aplicam a Fargate**: para Fargate declare `launch_type = "FARGATE"` (ou `capacity_provider_strategy`), `network_configuration { subnets, security_groups, assign_public_ip = false }` e `load_balancer { target_group_arn, container_name, container_port }`.
+CPU, memória, porta e limites são de exemplo. O target group precisa de `target_type = "ip"`. O capacity provider (`FARGATE_SPOT`) é opcional e substitui `launch_type`.
 
 ## 4. Armadilhas do provider
 
