@@ -48,3 +48,14 @@ Olhe o diretório: arquivos `*.tf`, `.terraform.lock.hcl`, bloco `terraform {}` 
 4. **Nunca rodar `terraform apply` sem o usuário pedir.** `apply` cria recursos reais e pode gerar custo.
 
 Fontes: https://developer.hashicorp.com/terraform/cli/commands/fmt , https://developer.hashicorp.com/terraform/cli/commands/validate , https://developer.hashicorp.com/terraform/cli/commands/plan
+
+## Tarefas em infra que já existe
+
+| Tarefa | Aplique |
+|---|---|
+| trazer recurso criado fora do Terraform | `terraform-resources` (`import` e geração de código) |
+| parar de gerenciar sem destruir | `terraform-resources` (`removed`) |
+| drift (`terraform plan -detailed-exitcode`: 2 indica mudanças) | `terraform-ci-cd`; mostre as diferenças antes de propor correção |
+| revisar uma infra | na AWS, a seção de revisão da `devops-aws` |
+
+Em qualquer uma, destaque no `plan` o que será destruído ou substituído antes de seguir.
