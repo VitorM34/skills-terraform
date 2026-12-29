@@ -24,60 +24,61 @@ Fontes (lidas em 09/12/2026): provider (`r/instance`, `r/launch_template`, `r/eb
 4. `aws_instance` (ou `aws_launch_template`)
 5. Volumes extras: `aws_ebs_volume` + `aws_volume_attachment`
 
-## 3. Código base (exemplos da documentação do provider)
+## 3. Código base: instância privada com Session Manager
+
+Montado a partir dos argumentos da documentação do provider (conferidos em 28/12/2026). Passa no `terraform fmt`; **ainda não passou no `terraform validate`**. As `variable` são o que vem de outras partes da infra.
 
 ```hcl
-data "aws_ami" "ubuntu" {
-  most_recent = true
 
-  filter {
-    name   = "name"
-    values = ["ubuntu/images/hvm-ssd/ubuntu-jammy-22.04-amd64-server-*"]
-  }
+variable "subnet_id" { type = string }
+variable "security_group_ids" { type = list(string) }
 
-  filter {
-    name   = "virtualization-type"
-    values = ["hvm"]
-  }
-
-  owners = ["099720109477"] # Canonical
-}
-
-resource "aws_instance" "example" {
-  ami           = data.aws_ami.ubuntu.id
-  instance_type = "t3.micro"
-
-  tags = {
-    Name = "HelloWorld"
-  }
-}
-
-resource "aws_iam_instance_profile" "test_profile" {
-  name = "test_profile"
-  role = aws_iam_role.role.name
-}
-
-data "aws_iam_policy_document" "assume_role" {
+data "aws_iam_policy_document" "assume_ec2" {
   statement {
-    effect = "Allow"
+    actions = ["sts:AssumeRole"]
 
     principals {
       type        = "Service"
       identifiers = ["ec2.amazonaws.com"]
     }
-
-    actions = ["sts:AssumeRole"]
   }
 }
 
-resource "aws_iam_role" "role" {
-  name               = "test_role"
-  path               = "/"
-  assume_role_policy = data.aws_iam_policy_document.assume_role.json
+resource "aws_iam_role" "app" {
+  name               = "app-ec2"
+  assume_role_policy = data.aws_iam_policy_document.assume_ec2.json
+}
+
+resource "aws_iam_role_policy_attachment" "ssm" {
+  role       = aws_iam_role.app.name
+  policy_arn = "arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore"
+}
+
+resource "aws_iam_instance_profile" "app" {
+  name = "app-ec2"
+  role = aws_iam_role.app.name
+}
+
+resource "aws_instance" "app" {
+  ami                    = "resolve:ssm:/aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-x86_64"
+  instance_type          = "t3.micro"
+  subnet_id              = var.subnet_id
+  vpc_security_group_ids = var.security_group_ids
+  iam_instance_profile   = aws_iam_instance_profile.app.name
+  monitoring             = true
+
+  metadata_options {
+    http_tokens = "required"
+  }
+
+  root_block_device {
+    encrypted   = true
+    volume_type = "gp3"
+  }
 }
 ```
 
-A doc também mostra `ami = "resolve:ssm:/aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-x86_64"`. AMI, tipo e nomes são do exemplo. Para o Session Manager, anexe ao role a policy gerenciada `arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore` com `aws_iam_role_policy_attachment`.
+`http_tokens = "required"` obriga o IMDSv2. Declare sempre: o padrão do provider para launch template é `optional`.
 
 Argumentos que a instância de produção deve declarar (todos existem no provider): `subnet_id` (privada), `vpc_security_group_ids`, `iam_instance_profile`, `root_block_device { encrypted = true }` (padrão é **false**), `metadata_options`, `monitoring` (existe no provider; a AWS pede monitoramento detalhado para métricas de 1 minuto, mas a página `r/instance` lida não explica o efeito do argumento: confirme), `user_data`.
 
@@ -106,6 +107,7 @@ Argumentos que a instância de produção deve declarar (todos existem no provid
 
 - [ ] Subnet privada + SG próprio sem SSH aberto
 - [ ] Instance profile com `AmazonSSMManagedInstanceCore` (acesso por Session Manager)
+- [ ] `metadata_options { http_tokens = "required" }` (IMDSv2)
 - [ ] Disco raiz e volumes com `encrypted = true`
 - [ ] AMI por data source ou parâmetro SSM, como nos exemplos da doc
 - [ ] Monitoramento detalhado se houver alarmes ou escala por minuto (a AWS pede isso; confirme na página `r/instance` qual argumento o liga)
