@@ -30,51 +30,98 @@ Fontes (lidas em 09/12/2026): ALB User Guide (`introduction`, `application-load-
 5. `aws_lb_listener` HTTPS (forward) e HTTP (redirect para HTTPS)
 6. Alvos: `target_group_arns` no ASG (`terraform-aws-autoscaling`) ou `load_balancer` no serviço ECS (`terraform-aws-ecs`)
 
-## 4. Código base (exemplos da documentação do provider)
+## 4. Código base: ALB público com HTTPS e redirect
+
+Montado a partir dos argumentos da documentação do provider (conferidos em 28/12/2026). Passa no `terraform fmt`; **ainda não passou no `terraform validate`**. As `variable` são o que vem de outras partes da infra.
 
 ```hcl
-resource "aws_lb" "test" {
-  name               = "test-lb-tf"
-  internal           = false
-  load_balancer_type = "application"
-  security_groups    = [aws_security_group.lb_sg.id]
-  subnets            = [for subnet in aws_subnet.public : subnet.id]
 
+variable "vpc_id" { type = string }
+variable "public_subnet_ids" { type = list(string) }
+variable "certificate_arn" { type = string }
+variable "app_security_group_id" { type = string }
+variable "app_port" { type = number }
+
+resource "aws_security_group" "alb" {
+  name        = "app-alb"
+  description = "Load balancer publico"
+  vpc_id      = var.vpc_id
+}
+
+resource "aws_vpc_security_group_ingress_rule" "alb" {
+  for_each = toset(["80", "443"])
+
+  security_group_id = aws_security_group.alb.id
+  cidr_ipv4         = "0.0.0.0/0"
+  ip_protocol       = "tcp"
+  from_port         = tonumber(each.key)
+  to_port           = tonumber(each.key)
+}
+
+resource "aws_vpc_security_group_egress_rule" "alb_to_app" {
+  security_group_id            = aws_security_group.alb.id
+  referenced_security_group_id = var.app_security_group_id
+  ip_protocol                  = "tcp"
+  from_port                    = var.app_port
+  to_port                      = var.app_port
+}
+
+resource "aws_lb" "app" {
+  name                       = "app"
+  load_balancer_type         = "application"
+  security_groups            = [aws_security_group.alb.id]
+  subnets                    = var.public_subnet_ids
   enable_deletion_protection = true
-
-  access_logs {
-    bucket  = aws_s3_bucket.lb_logs.id
-    prefix  = "test-lb"
-    enabled = true
-  }
-
-  tags = {
-    Environment = "production"
-  }
+  drop_invalid_header_fields = true
 }
 
-resource "aws_lb_target_group" "test" {
-  name     = "tf-example-lb-tg"
-  port     = 80
+resource "aws_lb_target_group" "app" {
+  name     = "app"
+  port     = var.app_port
   protocol = "HTTP"
-  vpc_id   = aws_vpc.main.id
+  vpc_id   = var.vpc_id
+
+  health_check {
+    path                = "/"
+    matcher             = "200"
+    interval            = 30
+    timeout             = 5
+    healthy_threshold   = 3
+    unhealthy_threshold = 3
+  }
 }
 
-resource "aws_lb_listener" "front_end" {
-  load_balancer_arn = aws_lb.front_end.arn
-  port              = "443"
+resource "aws_lb_listener" "https" {
+  load_balancer_arn = aws_lb.app.arn
+  port              = 443
   protocol          = "HTTPS"
-  ssl_policy        = "ELBSecurityPolicy-2016-08"
-  certificate_arn   = "arn:aws:iam::187416307283:server-certificate/test_cert_rab3wuqwgja25ct3n4jdj2tzu4"
+  ssl_policy        = "ELBSecurityPolicy-TLS13-1-2-Res-PQ-2025-09"
+  certificate_arn   = var.certificate_arn
 
   default_action {
     type             = "forward"
-    target_group_arn = aws_lb_target_group.front_end.arn
+    target_group_arn = aws_lb_target_group.app.arn
+  }
+}
+
+resource "aws_lb_listener" "http" {
+  load_balancer_arn = aws_lb.app.arn
+  port              = 80
+  protocol          = "HTTP"
+
+  default_action {
+    type = "redirect"
+
+    redirect {
+      port        = "443"
+      protocol    = "HTTPS"
+      status_code = "HTTP_301"
+    }
   }
 }
 ```
 
-Em produção, use `certificate_arn = aws_acm_certificate_validation.<nome>.certificate_arn` (padrão da doc do ACM). `ssl_policy = "ELBSecurityPolicy-2016-08"` é o valor do exemplo e o padrão do provider: confira a política TLS atual na AWS. Redirect HTTP→HTTPS: `default_action { type = "redirect" ... status_code = "HTTP_301" }` (a página do listener tem o exemplo completo).
+`certificate_arn` vem de `aws_acm_certificate_validation` (`terraform-aws-route53-acm`). Declare `ssl_policy` sempre: o padrão do provider, `ELBSecurityPolicy-2016-08`, ainda aceita TLS 1.0 e 1.1. A AWS recomenda a política PQ acima; sem pós-quântico, use `ELBSecurityPolicy-TLS13-1-2-Res-2021-06`. Para Fargate, o target group precisa de `target_type = "ip"`.
 
 ## 5. Health check: declare explícito
 
@@ -101,6 +148,7 @@ Os padrões diferem: escreva o bloco `health_check` com os valores escolhidos. H
 - [ ] ALB em 2+ subnets públicas (/27+) de AZs diferentes
 - [ ] SG do ALB e alvos aceitando só do ALB
 - [ ] Listener HTTPS com ACM validado + redirect 80→443
+- [ ] `ssl_policy` explícita, só TLS 1.2 e 1.3
 - [ ] `health_check` explícito no target group
 - [ ] `enable_deletion_protection = true` em produção
 - [ ] Access logs em S3 se o usuário quiser (`enabled = true`)
