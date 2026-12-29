@@ -76,7 +76,63 @@ resource "aws_lb_listener" "example" {
 - Zona privada exige ao menos um VPC associado; não combine `vpc` inline com `aws_route53_zone_association`.
 - `aws_acm_certificate_validation` não representa um objeto real na AWS (mudar ou apagar não tem efeito imediato). Timeout de criação: 75 min.
 
-## 6. Checklist
+## 6. Roteamento e health check
+
+Fontes (lidas em 28/12/2026): provider `r/route53_record`, `r/route53_health_check`, `r/route53_zone`, `r/route53domains_registered_domain`; https://docs.aws.amazon.com/acm/latest/userguide/managed-renewal.html
+
+Políticas (uma por registro, todas exigem `set_identifier`): `weighted_`, `failover_`, `latency_`, `geolocation_`, `geoproximity_`, `cidr_` e `multivalue_answer_routing_policy`. O registro `PRIMARY` só faz failover se tiver health check.
+
+```hcl
+variable "zone_id" { type = string }
+variable "record_name" { type = string }
+variable "primary_target" { type = string }
+variable "secondary_target" { type = string }
+
+resource "aws_route53_health_check" "primary" {
+  fqdn              = var.primary_target
+  type              = "HTTPS"
+  port              = 443
+  resource_path     = "/"
+  failure_threshold = 3
+  request_interval  = 30
+}
+
+resource "aws_route53_record" "primary" {
+  zone_id         = var.zone_id
+  name            = var.record_name
+  type            = "CNAME"
+  ttl             = 60
+  records         = [var.primary_target]
+  set_identifier  = "primary"
+  health_check_id = aws_route53_health_check.primary.id
+
+  failover_routing_policy {
+    type = "PRIMARY"
+  }
+}
+
+resource "aws_route53_record" "secondary" {
+  zone_id        = var.zone_id
+  name           = var.record_name
+  type           = "CNAME"
+  ttl            = 60
+  records        = [var.secondary_target]
+  set_identifier = "secondary"
+
+  failover_routing_policy {
+    type = "SECONDARY"
+  }
+}
+```
+
+## 7. Zona privada, renovação, CAA e domínio
+
+- Zona privada: bloco `vpc` (`vpc_id`, `vpc_region`) **ou** `aws_route53_zone_association`, nunca os dois na mesma zona.
+- ACM renova sozinho com validação DNS (mantenha os registros de validação) e o ARN não muda. Certificado importado não é renovado. O provider cita início da renovação 60 dias antes para certificados privados; para os públicos, confira na AWS.
+- CAA: `aws_route53_record` com `type = "CAA"` (confira na AWS o valor para o ACM antes de criar: um CAA errado bloqueia a emissão).
+- `aws_route53domains_registered_domain` adota um domínio existente; `destroy` só tira do state. `auto_renew` e `transfer_lock` têm padrão true.
+
+## 8. Checklist
 
 - [ ] Certificado ACM com validação DNS e `create_before_destroy`
 - [ ] Apex e/ou wildcard cobertos conforme o domínio
