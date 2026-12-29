@@ -5,7 +5,7 @@ description: Como construir Amazon CloudFront e AWS WAF com Terraform do jeito c
 
 # CloudFront e WAF com Terraform
 
-Fontes (lidas em 09/12/2026): CloudFront Developer Guide (`private-content-restricting-access-to-s3`, `using-https` (visão geral), `cache-key-understand-cache-policy`), WAF (`aws-managed-rule-groups` (visão geral); a página `web-acl-association` veio vazia) e o provider (`r/cloudfront_distribution`, `r/cloudfront_origin_access_control`, `r/wafv2_web_acl` (cortada, resto por resumo), `r/wafv2_web_acl_association`). Exemplos HCL literais **não foram reproduzidos**: leia a página do recurso para o código.
+Fontes (lidas em 09/12/2026): CloudFront Developer Guide (`private-content-restricting-access-to-s3`, `using-https` (visão geral), `cache-key-understand-cache-policy`), WAF (`aws-managed-rule-groups` (visão geral); a página `web-acl-association` veio vazia) e o provider (`r/cloudfront_distribution`, `r/cloudfront_origin_access_control`, `r/wafv2_web_acl` (cortada, resto por resumo), `r/wafv2_web_acl_association`).
 
 ## 1. Regras da documentação
 
@@ -30,7 +30,92 @@ Fontes (lidas em 09/12/2026): CloudFront Developer Guide (`private-content-restr
 6. Política do bucket permitindo o CloudFront (condição `AWS:SourceArn`)
 7. Registro alias no Route 53
 
-## 4. Checklist
+## 4. Código base: CDN para bucket S3 privado
+
+Montado a partir dos argumentos da documentação do provider (conferidos em 28/12/2026). Passa no `terraform fmt`; **ainda não passou no `terraform validate`**. As `variable` são o que vem de outras partes da infra.
+
+```hcl
+
+variable "bucket_id" { type = string }
+variable "bucket_arn" { type = string }
+variable "bucket_regional_domain_name" { type = string }
+variable "domain_name" { type = string }
+variable "certificate_arn" { type = string }
+
+variable "web_acl_arn" {
+  type    = string
+  default = null
+}
+
+resource "aws_cloudfront_origin_access_control" "site" {
+  name                              = "site"
+  origin_access_control_origin_type = "s3"
+  signing_behavior                  = "always"
+  signing_protocol                  = "sigv4"
+}
+
+resource "aws_cloudfront_distribution" "site" {
+  enabled             = true
+  default_root_object = "index.html"
+  aliases             = [var.domain_name]
+  web_acl_id          = var.web_acl_arn
+
+  origin {
+    origin_id                = "s3"
+    domain_name              = var.bucket_regional_domain_name
+    origin_access_control_id = aws_cloudfront_origin_access_control.site.id
+  }
+
+  default_cache_behavior {
+    target_origin_id       = "s3"
+    viewer_protocol_policy = "redirect-to-https"
+    allowed_methods        = ["GET", "HEAD"]
+    cached_methods         = ["GET", "HEAD"]
+    compress               = true
+    cache_policy_id        = "658327ea-f89d-4fab-a63d-7e88639e58f6" # Managed-CachingOptimized
+  }
+
+  restrictions {
+    geo_restriction {
+      restriction_type = "none"
+      locations        = []
+    }
+  }
+
+  viewer_certificate {
+    acm_certificate_arn      = var.certificate_arn
+    ssl_support_method       = "sni-only"
+    minimum_protocol_version = "TLSv1.2_2021"
+  }
+}
+
+data "aws_iam_policy_document" "site" {
+  statement {
+    actions   = ["s3:GetObject"]
+    resources = ["${var.bucket_arn}/*"]
+
+    principals {
+      type        = "Service"
+      identifiers = ["cloudfront.amazonaws.com"]
+    }
+
+    condition {
+      test     = "StringEquals"
+      variable = "AWS:SourceArn"
+      values   = [aws_cloudfront_distribution.site.arn]
+    }
+  }
+}
+
+resource "aws_s3_bucket_policy" "site" {
+  bucket = var.bucket_id
+  policy = data.aws_iam_policy_document.site.json
+}
+```
+
+O certificado precisa estar em **us-east-1**. Se o bucket já tem a política de TLS (`terraform-aws-s3`), junte os dois statements em um só `aws_s3_bucket_policy`. O web ACL (escopo `CLOUDFRONT`, us-east-1) entra por `web_acl_arn`; este exemplo não o cria.
+
+## 5. Checklist
 
 - [ ] OAC (não OAI) e bucket sem acesso público
 - [ ] `viewer_protocol_policy` com HTTPS e `minimum_protocol_version` explícito
