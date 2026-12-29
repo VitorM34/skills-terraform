@@ -15,17 +15,85 @@ Fontes (lidas em 09/12/2026): SQS Developer Guide (`sqs-dead-letter-queues`, `sq
 
 ## 2. Argumentos do provider
 
-- `aws_sqs_queue` (todos opcionais): `visibility_timeout_seconds` 30; `message_retention_seconds` 345.600 (4 dias; 60 a 1.209.600); `receive_wait_time_seconds` 0 (0 a 20); `delay_seconds` 0; `max_message_size` 262.144; `kms_data_key_reuse_period_seconds` 300. DLQ e redrive pelos argumentos de redrive do recurso (confira os nomes na página). **Política sem `Version "2012-10-17"` pode travar.**
+- `aws_sqs_queue` (todos opcionais): `visibility_timeout_seconds` 30; `message_retention_seconds` 345.600 (4 dias; 60 a 1.209.600); `receive_wait_time_seconds` 0 (0 a 20); `delay_seconds` 0; `max_message_size` 262.144; `kms_data_key_reuse_period_seconds` 300. DLQ: `redrive_policy` (`deadLetterTargetArn`, `maxReceiveCount` inteiro) e `redrive_allow_policy`; o provider recomenda os recursos separados `aws_sqs_queue_redrive_policy` e `aws_sqs_queue_redrive_allow_policy`. **Política sem `Version "2012-10-17"` pode travar.**
 - `aws_sns_topic`: `name` (FIFO termina em `.fifo`), `kms_master_key_id`.
 - `aws_sns_topic_subscription`: `topic_arn`, `protocol`, `endpoint`; `raw_message_delivery` padrão false; suporte total a `sqs` e `lambda`, parcial a `email` e `http(s)`.
 
+## 3. Código base: tópico, fila e DLQ
+
+Montado a partir dos argumentos da documentação do provider (conferidos em 28/12/2026). Passa no `terraform fmt`; **ainda não passou no `terraform validate`**. As `variable` são o que vem de outras partes da infra.
+
 ```hcl
-resource "aws_sns_topic" "user_updates" {
-  name = "user-updates-topic"
+
+resource "aws_sqs_queue" "dlq" {
+  name                      = "app-dlq"
+  message_retention_seconds = 1209600
+  sqs_managed_sse_enabled   = true
+}
+
+resource "aws_sqs_queue" "main" {
+  name                       = "app"
+  visibility_timeout_seconds = 90
+  message_retention_seconds  = 345600
+  receive_wait_time_seconds  = 20
+  sqs_managed_sse_enabled    = true
+}
+
+resource "aws_sqs_queue_redrive_policy" "main" {
+  queue_url = aws_sqs_queue.main.url
+
+  redrive_policy = jsonencode({
+    deadLetterTargetArn = aws_sqs_queue.dlq.arn
+    maxReceiveCount     = 5
+  })
+}
+
+resource "aws_sqs_queue_redrive_allow_policy" "dlq" {
+  queue_url = aws_sqs_queue.dlq.url
+
+  redrive_allow_policy = jsonencode({
+    redrivePermission = "byQueue"
+    sourceQueueArns   = [aws_sqs_queue.main.arn]
+  })
+}
+
+resource "aws_sns_topic" "events" {
+  name = "app-events"
+}
+
+data "aws_iam_policy_document" "from_sns" {
+  statement {
+    actions   = ["sqs:SendMessage"]
+    resources = [aws_sqs_queue.main.arn]
+
+    principals {
+      type        = "Service"
+      identifiers = ["sns.amazonaws.com"]
+    }
+
+    condition {
+      test     = "ArnEquals"
+      variable = "aws:SourceArn"
+      values   = [aws_sns_topic.events.arn]
+    }
+  }
+}
+
+resource "aws_sqs_queue_policy" "main" {
+  queue_url = aws_sqs_queue.main.url
+  policy    = data.aws_iam_policy_document.from_sns.json
+}
+
+resource "aws_sns_topic_subscription" "main" {
+  topic_arn = aws_sns_topic.events.arn
+  protocol  = "sqs"
+  endpoint  = aws_sqs_queue.main.arn
 }
 ```
 
-## 3. Checklist
+Tempos e `maxReceiveCount` são de exemplo; o visibility timeout acompanha o tempo do consumidor.
+
+## 4. Checklist
 
 - [ ] Fila principal + DLQ com retenção maior
 - [ ] Visibility timeout coerente com o consumidor
