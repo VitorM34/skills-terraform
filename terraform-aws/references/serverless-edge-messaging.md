@@ -3,7 +3,7 @@
 Fonte: `r/<recurso>.html.markdown` em https://github.com/hashicorp/terraform-provider-aws/tree/main/website/docs (lido em 09/12/2026). A página `wafv2_web_acl` foi cortada em cerca de 40 mil caracteres e o resto veio por resumo (confiança menor): releia-a antes de depender das declarações de regra.
 
 ## Lambda
-- **aws_lambda_function**: obrigatórios `function_name` e `role`. Código: exatamente um entre `filename`, `image_uri` e `s3_bucket`; `handler` e `runtime` obrigatórios em Zip. `package_type` padrão `Zip`. `memory_size` padrão 128 MB (128 a 32768). `timeout` padrão 3 s (1 a 5400). `reserved_concurrent_executions` padrão -1 (0 desativa as invocações). `ephemeral_storage` 512 a 10240 MB. `vpc_config { subnet_ids, security_group_ids }`. `tracing_config.mode` `Active` ou `PassThrough`. `layers` até 5. Funções em VPC podem levar até 45 min para liberar ENIs ao apagar. Timeouts: 10 m.
+- **aws_lambda_function**: obrigatórios `function_name` e `role`. Código: exatamente um entre `filename`, `image_uri` e `s3_bucket`; `handler` e `runtime` obrigatórios em Zip. `package_type` padrão `Zip`. `memory_size` padrão 128 MB (128 a 32768). `timeout` padrão 3 s (até 1800 s em função comum; 5400 s só em invocações assíncronas e por event source em Lambda Managed Instances). `reserved_concurrent_executions` padrão -1 (0 desativa as invocações). `ephemeral_storage` 512 a 10240 MB. `vpc_config { subnet_ids, security_group_ids }`. `tracing_config.mode` `Active` ou `PassThrough`. `layers` até 5. Funções em VPC podem levar até 45 min para liberar ENIs ao apagar. Timeouts: 10 m.
 - **aws_lambda_permission**: obrigatórios `action`, `function_name`, `principal`; opcionais `source_arn`, `source_account`, `qualifier`. Sem atributos.
 - **aws_lambda_event_source_mapping**: `function_name` obrigatório; `event_source_arn` para Kinesis, DynamoDB, SQS, MQ, MSK. `batch_size` padrão 100 (streams) e **10 (SQS)**; `maximum_batching_window_in_seconds` 0 a 300; `scaling_config.maximum_concurrency` (SQS, mínimo 2); `starting_position` não vale para SQS.
 - **aws_lambda_alias**: `name`, `function_name`, `function_version`; `routing_config.additional_version_weights`.
@@ -23,7 +23,7 @@ Fonte: `r/<recurso>.html.markdown` em https://github.com/hashicorp/terraform-pro
 - **aws_wafv2_web_acl_association**: `resource_arn` e `web_acl_arn`. **Não use para CloudFront**: use `web_acl_id` na distribuição.
 
 ## ElastiCache
-- **aws_elasticache_replication_group**: obrigatórios `description` e `replication_group_id`. `engine`: `redis` (padrão) ou `valkey`. `num_cache_clusters` padrão 1 e **precisa ser ≥ 2 com `automatic_failover_enabled` ou `multi_az_enabled`**; `multi_az_enabled` exige `automatic_failover_enabled`. `at_rest_encryption_enabled` padrão false (redis) e true (valkey). `transit_encryption_mode` `preferred` depois `required`. Timeouts: 60/40/45 m.
+- **aws_elasticache_replication_group**: obrigatórios `description` e `replication_group_id`. `engine`: `redis` (padrão) ou `valkey`. `num_cache_clusters` padrão 1 e **precisa ser ≥ 2 com `automatic_failover_enabled` ou `multi_az_enabled`**; `multi_az_enabled` exige `automatic_failover_enabled`. `at_rest_encryption_enabled` padrão false (redis) e true (valkey). `transit_encryption_enabled` liga a criptografia em trânsito; `transit_encryption_mode` aceita `preferred` e `required` (em grupo existente, nessa ordem). Timeouts: 60/40/45 m.
 - **aws_elasticache_subnet_group**: `name`, `subnet_ids`.
 
 ## SQS e SNS

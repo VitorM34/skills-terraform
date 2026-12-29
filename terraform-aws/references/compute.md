@@ -28,5 +28,5 @@ Fonte: `r/instance`, `r/launch_template`, `r/autoscaling_group`, `r/autoscaling_
 
 ## aws_autoscaling_policy
 - Obrigatórios: `name`, `autoscaling_group_name`. `policy_type`: `SimpleScaling`, `StepScaling`, `TargetTrackingScaling`, `PredictiveScaling` (a AWS usa SimpleScaling se omitido). **Omita `desired_capacity` do ASG anexado.**
-- `target_tracking_configuration`: `target_value` obrigatório; `disable_scale_in` padrão false; métrica predefinida (`ASGAverageCPUUtilization`, `ASGAverageNetworkIn`, `ASGAverageNetworkOut`, `ALBRequestCountPerTarget`) ou customizada (as duas conflitam). `estimated_instance_warmup` configura o warmup.
+- `target_tracking_configuration`: `target_value` obrigatório; `disable_scale_in` padrão false; métrica predefinida (`ASGAverageCPUUtilization`, `ASGAverageCPUUtilizationHighResolution`, `ASGAverageNetworkIn`, `ASGAverageNetworkOut`, `ALBRequestCountPerTarget`) ou customizada (as duas conflitam). `estimated_instance_warmup` configura o warmup.
 - `cooldown` e `scaling_adjustment` só valem para SimpleScaling; `step_adjustment` só para StepScaling. `enabled` padrão true.

@@ -107,3 +107,25 @@ moved {
 Casos cobertos na doc: renomear recurso, habilitar `count`/`for_each` (`to = aws_instance.a["small"]`), renomear chamada de módulo (`module.a` → `module.b`), dividir um módulo.
 - **Remover um `moved` é mudança que quebra.** A doc recomenda fortemente **manter os blocos `moved` históricos**; em movimentos repetidos, encadeie (a→b, b→c).
 - Não dá para mover recurso gerenciado para dentro de um bloco `data`.
+
+## Fixar a versão da origem
+
+Fontes: https://developer.hashicorp.com/terraform/language/block/module e https://developer.hashicorp.com/terraform/language/modules/configuration
+
+- Registry: use `version` (só funciona com origem de registry, não com caminho local).
+- Git: `?ref=<tag ou SHA>`; subdiretório com `//`. Com `depth=1`, o `ref` precisa ser branch ou tag.
+- Mudou `source` ou `version`: rode `terraform init` (`-upgrade` busca a versão mais nova permitida).
+
+## Remover um módulo sem destruir (1.7+)
+
+`removed { from = module.nome  lifecycle { destroy = false } }` (ver `terraform-resources`).
+
+## count, for_each e providers
+
+- `count`, `for_each` e `depends_on` funcionam em bloco `module`, desde que o módulo não tenha bloco `provider`.
+- Instâncias de um mesmo bloco não recebem providers diferentes: use um bloco por região ou conta.
+- Só remova um bloco `provider` depois de destruir os recursos que ele gerencia; senão o `plan` falha.
+
+## Publicar no registry
+
+Fonte: https://developer.hashicorp.com/terraform/registry/modules/publish . Repositório público no GitHub chamado `terraform-<PROVIDER>-<NOME>`, com descrição de uma frase e ao menos uma tag semver (`x.y.z` ou `vx.y.z`). Tags fora desse formato são ignoradas. Nova versão é uma nova tag.

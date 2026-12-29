@@ -25,66 +25,162 @@ Fontes (lidas em 09/12/2026): EC2 Auto Scaling User Guide (`launch-templates`, `
 3. `aws_autoscaling_policy` (target tracking)
 4. Opcional: `aws_autoscaling_schedule`
 
-## 3. Código base (exemplos da documentação do provider)
+## 3. Código base: launch template, ASG e target tracking
+
+Montado a partir dos argumentos da documentação do provider (conferidos em 28/12/2026). Passa no `terraform fmt`; **ainda não passou no `terraform validate`**. As `variable` são o que vem de outras partes da infra.
 
 ```hcl
-resource "aws_launch_template" "example" {
-  name_prefix   = "example"
-  image_id      = "ami-1a2b3c"
-  instance_type = "t2.micro"
-}
 
-resource "aws_autoscaling_group" "example" {
-  availability_zones = ["us-east-1a"]
-  desired_capacity   = 1
-  max_size           = 2
-  min_size           = 1
+variable "private_subnet_ids" { type = list(string) }
+variable "security_group_ids" { type = list(string) }
+variable "target_group_arn" { type = string }
+variable "instance_profile_name" { type = string }
+variable "ami_id" { type = string }
 
-  launch_template {
-    id      = aws_launch_template.example.id
-    version = aws_launch_template.example.latest_version
+resource "aws_launch_template" "app" {
+  name_prefix            = "app-"
+  image_id               = var.ami_id
+  instance_type          = "t3.micro"
+  vpc_security_group_ids = var.security_group_ids
+
+  iam_instance_profile {
+    name = var.instance_profile_name
   }
 
-  tag {
-    key                 = "Key"
-    value               = "Value"
-    propagate_at_launch = true
+  metadata_options {
+    http_tokens = "required"
+  }
+
+  monitoring {
+    enabled = true
+  }
+
+  tag_specifications {
+    resource_type = "instance"
+    tags          = { Name = "app" }
+  }
+}
+
+resource "aws_autoscaling_group" "app" {
+  name_prefix             = "app-"
+  min_size                = 2
+  max_size                = 6
+  vpc_zone_identifier     = var.private_subnet_ids
+  target_group_arns       = [var.target_group_arn]
+  health_check_type       = "ELB"
+  default_instance_warmup = 300
+
+  launch_template {
+    id      = aws_launch_template.app.id
+    version = aws_launch_template.app.latest_version
   }
 
   instance_refresh {
     strategy = "Rolling"
+
     preferences {
-      min_healthy_percentage = 50
+      min_healthy_percentage = 90
     }
-    triggers = ["tag"]
+  }
+
+  tag {
+    key                 = "Name"
+    value               = "app"
+    propagate_at_launch = true
   }
 }
 
-resource "aws_autoscaling_policy" "example" {
-  # ... other configuration ...
+resource "aws_autoscaling_policy" "cpu" {
+  name                   = "cpu-target"
+  autoscaling_group_name = aws_autoscaling_group.app.name
+  policy_type            = "TargetTrackingScaling"
 
   target_tracking_configuration {
     predefined_metric_specification {
       predefined_metric_type = "ASGAverageCPUUtilization"
     }
 
-    target_value = 40.0
+    target_value = 50
   }
 }
 ```
 
-Os exemplos da doc usam `availability_zones`; em VPC, use `vpc_zone_identifier = [ids das subnets privadas]` (argumento do provider). `target_value = 40.0`, AMI e tipos são valores de exemplo. Para o ASG, a política precisa de `name`, `autoscaling_group_name` e `policy_type = "TargetTrackingScaling"`.
+Tamanhos, tipo e alvo de CPU são de exemplo: combine com o usuário. Não há `desired_capacity` porque a política controla o tamanho.
 
 ## 4. Detalhes que importam
 
-- **Métricas de target tracking**: `ASGAverageCPUUtilization`, `ASGAverageNetworkIn`, `ASGAverageNetworkOut`, `ALBRequestCountPerTarget` (exige o rótulo do target group). Não funcionam: RequestCount e Latency do ALB. Valor alvo: o mais alto possível com folga para picos (a doc não dá um número).
+- **Métricas de target tracking**: `ASGAverageCPUUtilization`, `ASGAverageCPUUtilizationHighResolution`, `ASGAverageNetworkIn`, `ASGAverageNetworkOut`, `ALBRequestCountPerTarget` (exige o rótulo do target group). Não funcionam: RequestCount e Latency do ALB. Valor alvo: o mais alto possível com folga para picos (a doc não dá um número).
 - **Grace period**: padrão 300 no provider (0 via CLI); alto demais reduz a eficácia do health check.
 - **Instance refresh**: com `version = "$Latest"` o refresh não dispara (resumo da doc do provider): use `latest_version`. Padrões da AWS: mínimo saudável 90%, checkpoint delay 3600 s, rollback desligado.
 - **Tags**: o ASG **não recebe `default_tags`** do provider; use `tag { ... propagate_at_launch = true }` e `tag_specifications` no launch template.
 - **Escala agendada**: cron de 5 campos, UTC por padrão, até 125 ações por grupo; `aws_autoscaling_schedule` com `-1` para não mudar um valor.
 - Durante rebalanceamento o grupo pode passar do máximo em 10% ou 1 instância.
 
-## 5. Checklist
+## 5. Spot, hooks e manutenção
+
+Fontes (lidas em 28/12/2026): provider `r/autoscaling_group`, `r/autoscaling_lifecycle_hook`, `r/autoscaling_policy`; EC2 Auto Scaling `termination-policies` e `instance-protection`.
+
+Instâncias mistas: trocam o bloco `launch_template` por `mixed_instances_policy`.
+
+```hcl
+variable "private_subnet_ids" { type = list(string) }
+variable "launch_template_id" { type = string }
+
+resource "aws_autoscaling_group" "mixed" {
+  name_prefix         = "mixed-"
+  min_size            = 2
+  max_size            = 10
+  vpc_zone_identifier = var.private_subnet_ids
+  capacity_rebalance  = true
+
+  mixed_instances_policy {
+    instances_distribution {
+      on_demand_base_capacity                  = 2
+      on_demand_percentage_above_base_capacity = 25
+      spot_allocation_strategy                 = "price-capacity-optimized"
+    }
+
+    launch_template {
+      launch_template_specification {
+        launch_template_id = var.launch_template_id
+        version            = "$Latest"
+      }
+
+      override {
+        instance_type = "t3.medium"
+      }
+
+      override {
+        instance_type = "t3a.medium"
+      }
+    }
+  }
+
+  instance_maintenance_policy {
+    min_healthy_percentage = 90
+    max_healthy_percentage = 120
+  }
+}
+
+resource "aws_autoscaling_lifecycle_hook" "drain" {
+  name                   = "drain"
+  autoscaling_group_name = aws_autoscaling_group.mixed.name
+  lifecycle_transition   = "autoscaling:EC2_INSTANCE_TERMINATING"
+  default_result         = "CONTINUE"
+  heartbeat_timeout      = 300
+}
+```
+
+Com `version = "$Latest"` o instance refresh não dispara sozinho; se precisar dele, referencie `latest_version` do template.
+
+## 6. Outros controles
+
+- **Escala preditiva**: `policy_type = "PredictiveScaling"`; o `mode` padrão é `ForecastOnly` (só prevê). Use `ForecastAndScale` depois de conferir a previsão.
+- **Warm pool**: bloco `warm_pool` (`pool_state` padrão `Stopped`, `min_size`, `max_group_prepared_capacity`) para apps que demoram a subir.
+- **Scale-in**: `termination_policies` e `protect_from_scale_in`. A proteção não impede substituição por health check nem interrupção Spot.
+- Hook que precisa valer já nas primeiras instâncias vai em `initial_lifecycle_hook` no ASG.
+
+## 7. Checklist
 
 - [ ] Launch template versionado + `latest_version` no ASG
 - [ ] Subnets privadas em 2+ AZs

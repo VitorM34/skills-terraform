@@ -19,7 +19,7 @@ Fontes (docs.aws.amazon.com, lidas em 09/12/2026): EC2 Auto Scaling User Guide (
 
 ## Target tracking (política recomendada)
 
-- Métricas predefinidas: `ASGAverageCPUUtilization`, `ASGAverageNetworkIn`, `ASGAverageNetworkOut`, `ALBRequestCountPerTarget` (exige `ResourceLabel` do target group).
+- Métricas predefinidas: `ASGAverageCPUUtilization`, `ASGAverageCPUUtilizationHighResolution`, `ASGAverageNetworkIn`, `ASGAverageNetworkOut`, `ALBRequestCountPerTarget` (exige `ResourceLabel` do target group).
 - Use métricas de 1 minuto ou menos; para as de EC2, habilite **monitoramento detalhado** (padrão é 5 min).
 - **Não** funcionam: RequestCount e Latency do ALB, e fila SQS sem métrica por instância.
 - Valor alvo: o mais alto possível com folga razoável para picos. Escala para fora se qualquer política pede; para dentro só se todas permitem. **Não edite os alarmes do CloudWatch que o target tracking gerencia.**

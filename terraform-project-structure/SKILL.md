@@ -44,8 +44,8 @@ resource "aws_instance" "example" {
   ami           = "abc123"
   instance_type = "t2.micro"
 
-  network_interface {
-    # ...
+  primary_network_interface {
+    network_interface_id = aws_network_interface.example.id
   }
 
   # meta-argument block last
@@ -54,6 +54,8 @@ resource "aws_instance" "example" {
   }
 }
 ```
+
+O exemplo do Style Guide usa o bloco `network_interface`, marcado como obsoleto no provider AWS v6; aqui está o substituto, `primary_network_interface`.
 
 ## Nomes e ordem em recursos
 

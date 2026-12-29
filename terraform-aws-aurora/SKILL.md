@@ -24,20 +24,58 @@ Fontes (lidas em 09/12/2026): Aurora User Guide (`Aurora.Overview`, `Concepts.Au
 4. `aws_rds_cluster_instance` × N (writer + réplicas), em AZs diferentes
 5. Opcional: RDS Proxy (`aws_db_proxy_target` com `db_cluster_identifier`)
 
-## 3. Código base (exemplo da documentação do provider)
+## 3. Código base: Aurora PostgreSQL Serverless v2
+
+Montado a partir dos argumentos da documentação do provider (conferidos em 28/12/2026). Passa no `terraform fmt`; **ainda não passou no `terraform validate`**. As `variable` são o que vem de outras partes da infra.
 
 ```hcl
-resource "aws_rds_cluster_instance" "cluster_instances" {
-  count              = 2
-  identifier         = "aurora-cluster-demo-${count.index}"
-  cluster_identifier = aws_rds_cluster.default.id
-  instance_class     = "db.r4.large"
-  engine             = aws_rds_cluster.default.engine
-  engine_version     = aws_rds_cluster.default.engine_version
+
+variable "private_subnet_ids" { type = list(string) }
+variable "db_security_group_id" { type = string }
+
+resource "aws_db_subnet_group" "aurora" {
+  name       = "app-aurora"
+  subnet_ids = var.private_subnet_ids
+}
+
+resource "aws_rds_cluster" "main" {
+  cluster_identifier          = "app"
+  engine                      = "aurora-postgresql"
+  engine_mode                 = "provisioned"
+  master_username             = "app_admin"
+  manage_master_user_password = true
+  db_subnet_group_name        = aws_db_subnet_group.aurora.name
+  vpc_security_group_ids      = [var.db_security_group_id]
+  storage_encrypted           = true
+  backup_retention_period     = 7
+  deletion_protection         = true
+  final_snapshot_identifier   = "app-final"
+
+  serverlessv2_scaling_configuration {
+    min_capacity = 0.5
+    max_capacity = 4
+  }
+}
+
+resource "aws_rds_cluster_instance" "main" {
+  count = 2
+
+  identifier         = "app-${count.index}"
+  cluster_identifier = aws_rds_cluster.main.id
+  instance_class     = "db.serverless"
+  engine             = aws_rds_cluster.main.engine
+  engine_version     = aws_rds_cluster.main.engine_version
+}
+
+output "db_secret_arn" {
+  description = "Secret com a senha do usuario administrador"
+  value       = aws_rds_cluster.main.master_user_secret[0].secret_arn
 }
 ```
 
-O exemplo de `aws_rds_cluster` da doc usa Aurora MySQL 2.x com `master_password` literal: **não copie**. Monte o cluster com:
+Para provisionado, remova `serverlessv2_scaling_configuration` e troque `instance_class`. ACU, retenção e nomes são de exemplo.
+
+Argumentos do `aws_rds_cluster` e o que declarar:
 
 | Argumento | Padrão do provider | Declare |
 |---|---|---|
@@ -51,7 +89,7 @@ O exemplo de `aws_rds_cluster` da doc usa Aurora MySQL 2.x com `master_password`
 | `final_snapshot_identifier` | — | obrigatório com `skip_final_snapshot` false |
 | `serverlessv2_scaling_configuration { min_capacity, max_capacity }` | — | se Serverless v2 |
 
-`instance_class = "db.r4.large"` é do exemplo; o `engine_version` se atualiza no cluster, não na instância.
+O `engine_version` se atualiza no cluster, não na instância.
 
 ## 4. Armadilhas do provider
 

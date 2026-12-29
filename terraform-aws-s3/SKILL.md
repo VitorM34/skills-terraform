@@ -21,22 +21,27 @@ Fontes (lidas em 09/12/2026): S3 User Guide (`security-best-practices`, `access-
 
 1. `aws_s3_bucket` (só nome, tags, `force_destroy`, `object_lock_enabled`)
 2. `aws_s3_bucket_public_access_block` (as 4 opções **true**; o padrão do provider é false)
-3. `aws_s3_bucket_ownership_controls` (bucket owner enforced) — o recurso existe no provider, mas a página dele **não foi lida**: confirme os argumentos antes
+3. `aws_s3_bucket_ownership_controls` (`rule { object_ownership = "BucketOwnerEnforced" }`)
 4. `aws_s3_bucket_versioning`
 5. `aws_s3_bucket_server_side_encryption_configuration` (e `aws_kms_key` se for KMS)
-6. `aws_s3_bucket_policy` negando sem TLS (página do recurso **não lida**; a regra vem do guia da AWS)
+6. `aws_s3_bucket_policy` negando sem TLS (regra do guia da AWS; uma única política por bucket)
 
 **Não use** os argumentos inline deprecados de `aws_s3_bucket` (`acl`, `versioning`, `server_side_encryption_configuration`, `lifecycle_rule`, `policy`, `logging`, `website` etc.): use os recursos `aws_s3_bucket_*`. Não misture o bloco deprecado com o recurso separado no mesmo bucket.
 
-## 3. Código base (exemplos da documentação do provider)
+## 3. Código base: bucket privado completo
+
+Montado a partir dos argumentos da documentação do provider (conferidos em 28/12/2026). Passa no `terraform fmt`; **ainda não passou no `terraform validate`**. As `variable` são o que vem de outras partes da infra.
 
 ```hcl
-resource "aws_s3_bucket" "example" {
-  bucket = "example"
+
+variable "bucket_name" { type = string }
+
+resource "aws_s3_bucket" "main" {
+  bucket = var.bucket_name
 }
 
-resource "aws_s3_bucket_public_access_block" "example" {
-  bucket = aws_s3_bucket.example.id
+resource "aws_s3_bucket_public_access_block" "main" {
+  bucket = aws_s3_bucket.main.id
 
   block_public_acls       = true
   block_public_policy     = true
@@ -44,29 +49,67 @@ resource "aws_s3_bucket_public_access_block" "example" {
   restrict_public_buckets = true
 }
 
-resource "aws_s3_bucket_versioning" "versioning_example" {
-  bucket = aws_s3_bucket.example.id
+resource "aws_s3_bucket_ownership_controls" "main" {
+  bucket = aws_s3_bucket.main.id
+
+  rule {
+    object_ownership = "BucketOwnerEnforced"
+  }
+}
+
+resource "aws_s3_bucket_versioning" "main" {
+  bucket = aws_s3_bucket.main.id
+
   versioning_configuration {
     status = "Enabled"
   }
 }
 
-resource "aws_kms_key" "mykey" {
-  description             = "This key is used to encrypt bucket objects"
-  deletion_window_in_days = 10
+resource "aws_kms_key" "s3" {
+  description         = "Criptografia do bucket"
+  enable_key_rotation = true
 }
 
-resource "aws_s3_bucket_server_side_encryption_configuration" "example" {
-  bucket = aws_s3_bucket.mybucket.id
+resource "aws_s3_bucket_server_side_encryption_configuration" "main" {
+  bucket = aws_s3_bucket.main.id
 
   rule {
+    bucket_key_enabled = true
+
     apply_server_side_encryption_by_default {
-      kms_master_key_id = aws_kms_key.mykey.arn
       sse_algorithm     = "aws:kms"
+      kms_master_key_id = aws_kms_key.s3.arn
     }
   }
 }
+
+data "aws_iam_policy_document" "tls_only" {
+  statement {
+    effect    = "Deny"
+    actions   = ["s3:*"]
+    resources = [aws_s3_bucket.main.arn, "${aws_s3_bucket.main.arn}/*"]
+
+    principals {
+      type        = "*"
+      identifiers = ["*"]
+    }
+
+    condition {
+      test     = "Bool"
+      variable = "aws:SecureTransport"
+      values   = ["false"]
+    }
+  }
+}
+
+resource "aws_s3_bucket_policy" "main" {
+  bucket     = aws_s3_bucket.main.id
+  policy     = data.aws_iam_policy_document.tls_only.json
+  depends_on = [aws_s3_bucket_public_access_block.main]
+}
 ```
+
+Só pode haver **um** `aws_s3_bucket_policy` por bucket: junte todos os statements no mesmo documento. Para SSE-S3, use `sse_algorithm = "AES256"` sem a chave.
 
 O exemplo de versionamento da doc também cria `aws_s3_bucket_acl` com `acl = "private"`; com ACLs desativadas (recomendação da AWS) esse recurso não é usado. `sse_algorithm`: `AES256`, `aws:kms`, `aws:kms:dsse`. O guia de Terraform da AWS recomenda SSE-KMS com **S3 Bucket Key** (`bucket_key_enabled = true` no `rule`) para o bucket de state.
 

@@ -47,3 +47,81 @@ import {
 ## moved
 
 (página `block/moved`) `from` e `to` obrigatórios; o state é renomeado antes do plan e o recurso não é destruído. Detalhes de refatoração em `terraform-modules`.
+
+## removed: tirar do state sem destruir (1.7+)
+
+Fonte: https://developer.hashicorp.com/terraform/language/block/removed . Apague o bloco `resource` e declare:
+
+```hcl
+removed {
+  from = aws_instance.legacy
+
+  lifecycle {
+    destroy = false
+  }
+}
+```
+
+Serve também para módulo (`from = module.nome`). Só apagar o código destrói o objeto, mesmo que ele tivesse `prevent_destroy`.
+
+## Gerar código ao importar (1.5+, experimental)
+
+Fonte: https://developer.hashicorp.com/terraform/language/import/generating-configuration . Escreva só o `import` e rode:
+
+```bash
+terraform plan -generate-config-out=generated.tf
+```
+
+O arquivo não pode existir. Revise o resultado e resolva os erros de argumentos conflitantes antes de aplicar.
+
+## dynamic: blocos repetidos a partir de uma coleção
+
+Fonte: https://developer.hashicorp.com/terraform/language/expressions/dynamic-blocks . Não gera `lifecycle` nem `provisioner`. A doc pede moderação.
+
+```hcl
+variable "vpc_id" { type = string }
+variable "routes" { type = map(string) }
+
+resource "aws_route_table" "this" {
+  vpc_id = var.vpc_id
+
+  dynamic "route" {
+    for_each = var.routes
+
+    content {
+      cidr_block     = route.key
+      nat_gateway_id = route.value
+    }
+  }
+}
+```
+
+## depends_on
+
+Use só quando a dependência não aparece em uma referência (ex.: policy do IAM que precisa existir antes do serviço). O Terraform termina todas as ações do alvo antes de começar o dependente.
+
+## Segredos sem ir para o state (ephemeral 1.10+, write-only 1.11+)
+
+Fontes: https://developer.hashicorp.com/terraform/language/manage-sensitive-data/write-only , provider `r/secretsmanager_secret_version` e `hashicorp/random` (ephemeral `random_password`).
+
+```hcl
+ephemeral "random_password" "db" {
+  length = 32
+}
+
+resource "aws_secretsmanager_secret" "db" {
+  name = "app/db"
+}
+
+resource "aws_secretsmanager_secret_version" "db" {
+  secret_id                = aws_secretsmanager_secret.db.id
+  secret_string_wo         = ephemeral.random_password.db.result
+  secret_string_wo_version = 1
+}
+```
+
+Aumente `_wo_version` para trocar o valor.
+
+## Actions
+
+Fonte: https://developer.hashicorp.com/terraform/language/invoke-actions . Blocos `action` disparados por `lifecycle { action_trigger { events = [...] actions = [...] } }`, ou sozinhos com `terraform apply -invoke=action.TIPO.NOME`. Dependem de o provider oferecer a action e substituem muitos usos de `provisioner`. As páginas lidas não informam a versão mínima: confira antes de usar.

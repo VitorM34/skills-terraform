@@ -29,62 +29,104 @@ Layout de referência da AWS (página de exemplo com NAT): **2 AZs, 2 subnets p�
 6. `aws_route_table_association` para cada subnet
 7. Opcionais: `aws_vpc_endpoint` (S3 gateway), `aws_flow_log`, `aws_network_acl`
 
-## 3. Código base (exemplos da documentação do provider)
+## 3. Código base: VPC completa em 2 AZs
+
+Montado a partir dos argumentos da documentação do provider (conferidos em 28/12/2026). Passa no `terraform fmt`; **ainda não passou no `terraform validate`**. As `variable` são o que vem de outras partes da infra.
 
 ```hcl
+
+variable "region" { type = string }
+
+variable "azs" {
+  type = map(object({
+    public_cidr  = string
+    private_cidr = string
+  }))
+  description = "Uma entrada por AZ, com a chave sendo o nome da AZ"
+}
+
 resource "aws_vpc" "main" {
-  cidr_block = "10.0.0.0/16"
+  cidr_block           = "10.0.0.0/16"
+  enable_dns_hostnames = true
 }
 
-resource "aws_subnet" "main" {
-  vpc_id     = aws_vpc.main.id
-  cidr_block = "10.0.1.0/24"
+resource "aws_subnet" "public" {
+  for_each = var.azs
 
-  tags = {
-    Name = "Main"
-  }
+  vpc_id            = aws_vpc.main.id
+  availability_zone = each.key
+  cidr_block        = each.value.public_cidr
 }
 
-resource "aws_internet_gateway" "gw" {
+resource "aws_subnet" "private" {
+  for_each = var.azs
+
+  vpc_id            = aws_vpc.main.id
+  availability_zone = each.key
+  cidr_block        = each.value.private_cidr
+}
+
+resource "aws_internet_gateway" "main" {
+  vpc_id = aws_vpc.main.id
+}
+
+resource "aws_eip" "nat" {
+  for_each = var.azs
+
+  domain     = "vpc"
+  depends_on = [aws_internet_gateway.main]
+}
+
+resource "aws_nat_gateway" "main" {
+  for_each = var.azs
+
+  allocation_id = aws_eip.nat[each.key].id
+  subnet_id     = aws_subnet.public[each.key].id
+  depends_on    = [aws_internet_gateway.main]
+}
+
+resource "aws_route_table" "public" {
   vpc_id = aws_vpc.main.id
 
-  tags = {
-    Name = "main"
+  route {
+    cidr_block = "0.0.0.0/0"
+    gateway_id = aws_internet_gateway.main.id
   }
 }
 
-resource "aws_nat_gateway" "example" {
-  allocation_id = aws_eip.example.id
-  subnet_id     = aws_subnet.example.id
+resource "aws_route_table" "private" {
+  for_each = var.azs
 
-  tags = {
-    Name = "gw NAT"
+  vpc_id = aws_vpc.main.id
+
+  route {
+    cidr_block     = "0.0.0.0/0"
+    nat_gateway_id = aws_nat_gateway.main[each.key].id
   }
-
-  # To ensure proper ordering, it is recommended to add an explicit dependency
-  # on the Internet Gateway for the VPC.
-  depends_on = [aws_internet_gateway.example]
 }
 
-resource "aws_route_table_association" "example" {
-  subnet_id      = aws_subnet.example.id
-  route_table_id = aws_route_table.example.id
+resource "aws_route_table_association" "public" {
+  for_each = var.azs
+
+  subnet_id      = aws_subnet.public[each.key].id
+  route_table_id = aws_route_table.public.id
+}
+
+resource "aws_route_table_association" "private" {
+  for_each = var.azs
+
+  subnet_id      = aws_subnet.private[each.key].id
+  route_table_id = aws_route_table.private[each.key].id
 }
 
 resource "aws_vpc_endpoint" "s3" {
-  vpc_id       = aws_vpc.main.id
-  service_name = "com.amazonaws.us-west-2.s3"
-}
-
-resource "aws_flow_log" "example" {
-  log_destination      = aws_s3_bucket.example.arn
-  log_destination_type = "s3"
-  traffic_type         = "ALL"
-  vpc_id               = aws_vpc.example.id
+  vpc_id          = aws_vpc.main.id
+  service_name    = "com.amazonaws.${var.region}.s3"
+  route_table_ids = [for rt in aws_route_table.private : rt.id]
 }
 ```
 
-Para repetir subnets por AZ, use `for_each` sobre um mapa de AZ → CIDR (regras de `for_each` em `terraform-resources`). Valores como `10.0.0.0/16` e `us-west-2` são do exemplo.
+CIDRs são de exemplo. Para Flow Logs, adicione `aws_flow_log` com `vpc_id`, `traffic_type` e o destino.
 
 ## 4. NAT: zonal ou regional
 

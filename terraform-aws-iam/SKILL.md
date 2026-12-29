@@ -76,7 +76,50 @@ resource "aws_iam_instance_profile" "test_profile" {
 - KMS: toda chave precisa de key policy; não defina a policy inline e com `aws_kms_key_policy` ao mesmo tempo; `enable_key_rotation` padrão false.
 - Secrets Manager: `aws_secretsmanager_secret` gerencia só metadados; o valor vai em `aws_secretsmanager_secret_version` (e o data source de valor grava no state).
 
-## 5. Checklist
+## 5. Permissions boundary e confused deputy
+
+Fontes (lidas em 28/12/2026): https://docs.aws.amazon.com/IAM/latest/UserGuide/best-practices.html , https://docs.aws.amazon.com/IAM/latest/UserGuide/confused-deputy.html
+
+- `permissions_boundary` em `aws_iam_role`: teto de permissões para roles criados por times. Não concede nada sozinho.
+- Sempre que um serviço da AWS recebe permissão sobre um recurso seu, restrinja com `aws:SourceArn`, `aws:SourceAccount` ou `aws:SourceOrgID`. Para terceiros, use `sts:ExternalId`.
+
+```hcl
+variable "boundary_arn" { type = string }
+variable "source_account_id" { type = string }
+
+data "aws_iam_policy_document" "trust" {
+  statement {
+    actions = ["sts:AssumeRole"]
+
+    principals {
+      type        = "Service"
+      identifiers = ["vpc-flow-logs.amazonaws.com"]
+    }
+
+    condition {
+      test     = "StringEquals"
+      variable = "aws:SourceAccount"
+      values   = [var.source_account_id]
+    }
+  }
+}
+
+resource "aws_iam_role" "bounded" {
+  name                 = "flow-logs-bounded"
+  assume_role_policy   = data.aws_iam_policy_document.trust.json
+  permissions_boundary = var.boundary_arn
+}
+```
+
+O exemplo é o role de VPC Flow Logs (https://docs.aws.amazon.com/vpc/latest/userguide/flow-logs-iam-role.html). Nem todo serviço envia essas chaves: confira na página do serviço antes de aplicar, porque sem a chave o assume falha.
+
+## 6. CI sem chave, roles de serviço e revisão
+
+- `aws_iam_openid_connect_provider` (`url`, `client_id_list`): exemplo completo para GitHub em `terraform-ci-cd`.
+- `aws_iam_service_linked_role` (`aws_service_name`): para serviços que exigem o role antes de funcionar.
+- Revise periodicamente usuários, roles, permissões e chaves sem uso pela informação de último acesso do IAM.
+
+## 7. Checklist
 
 - [ ] Trust policy com o serviço certo e condições recomendadas
 - [ ] Policies com ações e recursos mínimos (sem `*` sem motivo)

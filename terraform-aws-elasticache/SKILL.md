@@ -29,12 +29,46 @@ Fontes (lidas em 09/12/2026): ElastiCache User Guide (`AutoFailover`, `in-transi
 | `automatic_failover_enabled` | — | exigido por `multi_az_enabled` |
 | `multi_az_enabled` | — | `true` (recomendação da AWS) |
 | `at_rest_encryption_enabled` | false (redis), true (valkey) | `true` |
-| `transit_encryption_mode` | — | `preferred` e depois `required` (o argumento que liga a criptografia em trânsito não estava no trecho lido da página: confira o nome exato) |
+| `transit_encryption_enabled` | — | `true` (é o que liga a criptografia em trânsito) |
+| `transit_encryption_mode` | — | `preferred` ou `required`; em grupo existente, aplique `preferred` primeiro e `required` depois |
 | `subnet_group_name`, `security_group_ids` | — | rede privada |
 
-Timeouts: criar 60 min, atualizar 40, apagar 45. A página do provider não foi reproduzida com exemplo HCL aqui: leia `r/elasticache_replication_group.html.markdown` para o exemplo literal.
+Timeouts: criar 60 min, atualizar 40, apagar 45.
 
-## 4. Checklist
+## 4. Código base: Valkey Multi-AZ com criptografia
+
+Montado a partir dos argumentos da documentação do provider (conferidos em 28/12/2026). Passa no `terraform fmt`; **ainda não passou no `terraform validate`**. As `variable` são o que vem de outras partes da infra.
+
+```hcl
+
+variable "private_subnet_ids" { type = list(string) }
+variable "cache_security_group_id" { type = string }
+variable "node_type" { type = string }
+
+resource "aws_elasticache_subnet_group" "main" {
+  name       = "app-cache"
+  subnet_ids = var.private_subnet_ids
+}
+
+resource "aws_elasticache_replication_group" "main" {
+  replication_group_id       = "app"
+  description                = "Cache da aplicacao"
+  engine                     = "valkey"
+  node_type                  = var.node_type
+  num_cache_clusters         = 2
+  automatic_failover_enabled = true
+  multi_az_enabled           = true
+  subnet_group_name          = aws_elasticache_subnet_group.main.name
+  security_group_ids         = [var.cache_security_group_id]
+  at_rest_encryption_enabled = true
+  transit_encryption_enabled = true
+  transit_encryption_mode    = "required"
+}
+```
+
+Com criptografia em trânsito, o cliente precisa conectar por TLS. Autenticação: `auth_token_wo` ou `user_group_ids`.
+
+## 5. Checklist
 
 - [ ] Subnet group privado e SG restrito
 - [ ] `num_cache_clusters >= 2`, failover automático e Multi-AZ

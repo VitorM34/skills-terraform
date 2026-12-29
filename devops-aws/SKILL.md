@@ -84,5 +84,16 @@ Módulos sugeridos (um por assunto): `network`, `compute` (launch template, ASG,
 ### 5. Validar e entregar
 `terraform fmt -check -recursive` → `terraform init -backend=false` + `terraform validate` → `terraform plan`. Mostre o que seria criado e avise dos recursos que cobram por hora (NAT Gateway cobra por hora e por GB processado, segundo a página de preços). Pare antes do `apply`.
 
+## Revisar uma infra que já existe
+
+Quando o pedido é revisar, não reescreva. Faça nesta ordem:
+
+1. Leia os `*.tf`, o backend, o lock file e a lista de ambientes.
+2. Rode `terraform fmt -check -recursive`, `terraform init -backend=false` e `terraform validate`. Só rode `terraform plan` se o usuário confirmar a conta e o ambiente.
+3. Compare cada serviço com o checklist da skill `terraform-aws-<serviço>` dele.
+4. No `plan`, destaque tudo que será **destruído ou substituído** (`-/+`), principalmente banco, bucket, state e rede.
+5. Entregue os achados em três grupos: risco de segurança ou perda de dados, custo e disponibilidade, organização. Cite arquivo e linha.
+6. Só altere o código se o usuário pedir.
+
 ## O que dizer ao usuário quando a documentação não cobre
 Diga que a página não traz o dado. Lacunas conhecidas nas páginas lidas: retenção padrão e máxima de backup automático do RDS (a página da AWS não dá; o provider documenta `backup_retention_period` de 0 a 35 com padrão 0), tempo de failover do Multi-AZ, as páginas "Auto Scaling best practices", "ECS best practices" e "Security in Amazon RDS" (vieram vazias), boas práticas do ALB (não localizadas), alarmes recomendados por serviço (sem página dedicada), as subpáginas dos pilares Reliability e Security do Well-Architected (não retornaram conteúdo), a página de associação do WAF (vazia) e a de boas práticas da conta de gerenciamento do Organizations (não localizada).
