@@ -62,7 +62,7 @@ TASK_DEFINITION
 - A página do recurso não diz como combinar `desired_count` com Application Auto Scaling; a doc de service auto scaling da AWS afirma que o escalonamento parte do número real de tarefas em execução, não do `desired_count`.
 
 ## aws_ecr_repository e aws_ecr_lifecycle_policy
-- `aws_ecr_repository`: `name`; `image_tag_mutability` padrão `MUTABLE` (também `IMMUTABLE`); `image_scanning_configuration { scan_on_push }` (**por padrão o scan é manual**); `encryption_configuration` (`AES256` padrão, `KMS`, `KMS_DSSE`); `force_delete` padrão false.
+- `aws_ecr_repository`: `name`; `image_tag_mutability` padrão `MUTABLE` (também `IMMUTABLE`, `IMMUTABLE_WITH_EXCLUSION`, `MUTABLE_WITH_EXCLUSION`); `image_scanning_configuration { scan_on_push }` (**por padrão o scan é manual**); `encryption_configuration` (`AES256` padrão, `KMS`, `KMS_DSSE`); `force_delete` padrão false.
 - `aws_ecr_lifecycle_policy`: `repository` e `policy` (JSON). **Só uma por repositório**; a API reordena por `rulePriority`, então regras fora de ordem causam recriação a cada plan. A doc recomenda o data source `aws_ecr_lifecycle_policy_document`.
 
 ## aws_eks_cluster, node group, acesso e add-ons
