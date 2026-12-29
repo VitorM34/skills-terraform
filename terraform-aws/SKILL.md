@@ -61,3 +61,25 @@ Para **construir** um serviço (ordem, código base, regras e checklist), use a 
 - **S3**: os argumentos inline de `aws_s3_bucket` (`acl`, `versioning`, `lifecycle_rule`, `server_side_encryption_configuration` etc.) estão deprecados: use os recursos separados.
 - **IAM role**: `inline_policy` e `managed_policy_arns` estão deprecados.
 - **`aws_instance`**: `network_interface` está deprecado (use `primary_network_interface`); em VPC use `vpc_security_group_ids`, não `security_groups`.
+
+## Ajustes do provider
+
+Fonte (lida em 28/12/2026): `index.html.markdown` e `guides/version-6-upgrade.html.markdown` do provider.
+
+- `ignore_tags { keys = [...] key_prefixes = [...] }`: evita diff eterno em tags criadas por fora (EKS, ferramentas de governança).
+- `region` no recurso (v6): gerencia em outra região sem provider com `alias`.
+- Throttling: `max_retries` (padrão 25) e `retry_mode` (`standard` ou `adaptive`).
+- `endpoints {}`, `use_fips_endpoint`, `use_dualstack_endpoint`: LocalStack, endpoints privados e FIPS.
+- CI com OIDC: `assume_role_with_web_identity`.
+
+## Mudanças da v6 que quebram código antigo
+
+- `aws_eip`: `vpc` saiu, use `domain = "vpc"`.
+- `aws_eks_addon`: use `resolve_conflicts_on_create` e `resolve_conflicts_on_update`.
+- `aws_instance`: `user_data` fica em texto puro no state (nunca ponha segredo); `cpu_core_count` e `cpu_threads_per_core` viraram `cpu_options`.
+- `data "aws_ami"` com `most_recent = true` exige `owners` ou filtro por `image-id` ou `owner-id`.
+- `aws_api_gateway_deployment`: `stage_name` e `canary_settings` foram para `aws_api_gateway_stage`.
+
+## Sem referência nestas skills
+
+DynamoDB, EFS, SSM, Secrets Manager (só o básico em `terraform-aws-iam`), Step Functions e EventBridge. Para eles, leia a página do recurso no provider antes de escrever.
