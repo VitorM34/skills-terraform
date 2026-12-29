@@ -78,7 +78,111 @@ resource "aws_backup_selection" "example" {
 
 `include_global_service_events = false`, o cron e os 14 dias são do exemplo; combine com o usuário.
 
-## 4. Checklist
+## 4. Config que realmente grava
+
+Fontes (lidas em 28/12/2026): provider `r/config_delivery_channel`, `r/config_configuration_recorder_status`, `r/cloudtrail`, `r/organizations_policy`, `r/organizations_policy_attachment`, `r/ssoadmin_*`, `r/backup_vault_lock_configuration`.
+
+A ordem é recorder, delivery channel e só então o status ligado.
+
+```hcl
+variable "config_role_arn" { type = string }
+variable "config_bucket" { type = string }
+
+resource "aws_config_configuration_recorder" "main" {
+  name     = "default"
+  role_arn = var.config_role_arn
+}
+
+resource "aws_config_delivery_channel" "main" {
+  name           = "default"
+  s3_bucket_name = var.config_bucket
+  depends_on     = [aws_config_configuration_recorder.main]
+}
+
+resource "aws_config_configuration_recorder_status" "main" {
+  name       = aws_config_configuration_recorder.main.name
+  is_enabled = true
+  depends_on = [aws_config_delivery_channel.main]
+}
+```
+
+## 5. CloudTrail com a política do bucket
+
+```hcl
+variable "trail_bucket_id" { type = string }
+variable "trail_bucket_arn" { type = string }
+variable "region" { type = string }
+
+data "aws_caller_identity" "current" {}
+
+locals {
+  trail_arn = "arn:aws:cloudtrail:${var.region}:${data.aws_caller_identity.current.account_id}:trail/main"
+}
+
+data "aws_iam_policy_document" "trail" {
+  statement {
+    sid       = "AWSCloudTrailAclCheck"
+    actions   = ["s3:GetBucketAcl"]
+    resources = [var.trail_bucket_arn]
+
+    principals {
+      type        = "Service"
+      identifiers = ["cloudtrail.amazonaws.com"]
+    }
+
+    condition {
+      test     = "StringEquals"
+      variable = "aws:SourceArn"
+      values   = [local.trail_arn]
+    }
+  }
+
+  statement {
+    sid       = "AWSCloudTrailWrite"
+    actions   = ["s3:PutObject"]
+    resources = ["${var.trail_bucket_arn}/AWSLogs/${data.aws_caller_identity.current.account_id}/*"]
+
+    principals {
+      type        = "Service"
+      identifiers = ["cloudtrail.amazonaws.com"]
+    }
+
+    condition {
+      test     = "StringEquals"
+      variable = "s3:x-amz-acl"
+      values   = ["bucket-owner-full-control"]
+    }
+
+    condition {
+      test     = "StringEquals"
+      variable = "aws:SourceArn"
+      values   = [local.trail_arn]
+    }
+  }
+}
+
+resource "aws_s3_bucket_policy" "trail" {
+  bucket = var.trail_bucket_id
+  policy = data.aws_iam_policy_document.trail.json
+}
+
+resource "aws_cloudtrail" "main" {
+  name                       = "main"
+  s3_bucket_name             = var.trail_bucket_id
+  is_multi_region_trail      = true
+  enable_log_file_validation = true
+  depends_on                 = [aws_s3_bucket_policy.trail]
+}
+```
+
+## 6. Guardrails, acesso humano, backup e custo
+
+- **SCP**: `aws_organizations_policy` (`content` em JSON, `type` padrão `SERVICE_CONTROL_POLICY`) só vale depois de `aws_organizations_policy_attachment` (`policy_id`, `target_id` de conta, OU ou raiz). O exemplo "allow all" da doc não é um guardrail. Teste em uma OU isolada antes.
+- **IAM Identity Center** (acesso humano sem usuário IAM): `data "aws_ssoadmin_instances"`, `aws_ssoadmin_permission_set` (`session_duration` padrão `PT1H`), `aws_ssoadmin_managed_policy_attachment` e `aws_ssoadmin_account_assignment` (`principal_type` `USER` ou `GROUP`).
+- **Vault lock**: `aws_backup_vault_lock_configuration` com `min_retention_days` e `max_retention_days`. Sem `changeable_for_days` é modo governance; com ele é modo compliance. **Antes do modo compliance, confirme na documentação da AWS o que fica irreversível** (a página do provider não avisa).
+- **Custo**: `aws_budgets_budget` (exemplo em `terraform-aws-cloudwatch`).
+
+## 7. Checklist
 
 - [ ] CloudTrail com `enable_log_file_validation = true`
 - [ ] Config com recorder iniciado (`recorder_status`)
