@@ -26,78 +26,140 @@ Fontes (lidas em 09/12/2026): EKS User Guide (`cluster-endpoint`, `managed-node-
 4. `aws_eks_node_group` com `depends_on` das policies dos nós
 5. `aws_eks_addon` (ex.: `vpc-cni`)
 
-## 3. Código base (exemplos da documentação do provider)
+## 3. Código base: cluster com managed node group
+
+Montado a partir dos argumentos da documentação do provider (conferidos em 28/12/2026). Passa no `terraform fmt`; **ainda não passou no `terraform validate`**. As `variable` são o que vem de outras partes da infra.
 
 ```hcl
-resource "aws_eks_cluster" "example" {
-  name = "example"
+
+variable "private_subnet_ids" { type = list(string) }
+variable "kubernetes_version" { type = string }
+variable "admin_cidrs" { type = list(string) }
+variable "admin_principal_arn" { type = string }
+
+data "aws_iam_policy_document" "assume_cluster" {
+  statement {
+    actions = ["sts:AssumeRole", "sts:TagSession"]
+
+    principals {
+      type        = "Service"
+      identifiers = ["eks.amazonaws.com"]
+    }
+  }
+}
+
+data "aws_iam_policy_document" "assume_node" {
+  statement {
+    actions = ["sts:AssumeRole"]
+
+    principals {
+      type        = "Service"
+      identifiers = ["ec2.amazonaws.com"]
+    }
+  }
+}
+
+resource "aws_iam_role" "cluster" {
+  name               = "app-eks-cluster"
+  assume_role_policy = data.aws_iam_policy_document.assume_cluster.json
+}
+
+resource "aws_iam_role_policy_attachment" "cluster" {
+  role       = aws_iam_role.cluster.name
+  policy_arn = "arn:aws:iam::aws:policy/AmazonEKSClusterPolicy"
+}
+
+resource "aws_iam_role" "node" {
+  name               = "app-eks-node"
+  assume_role_policy = data.aws_iam_policy_document.assume_node.json
+}
+
+resource "aws_iam_role_policy_attachment" "node" {
+  for_each = toset([
+    "AmazonEKSWorkerNodePolicy",
+    "AmazonEKS_CNI_Policy",
+    "AmazonEC2ContainerRegistryReadOnly",
+  ])
+
+  role       = aws_iam_role.node.name
+  policy_arn = "arn:aws:iam::aws:policy/${each.key}"
+}
+
+resource "aws_kms_key" "eks" {
+  description         = "Secrets do EKS"
+  enable_key_rotation = true
+}
+
+resource "aws_eks_cluster" "main" {
+  name                = "app"
+  role_arn            = aws_iam_role.cluster.arn
+  version             = var.kubernetes_version
+  deletion_protection = true
 
   access_config {
     authentication_mode = "API"
   }
 
-  role_arn = aws_iam_role.cluster.arn
-  version  = "1.35"
-
   vpc_config {
-    subnet_ids = [
-      aws_subnet.az1.id,
-      aws_subnet.az2.id,
-      aws_subnet.az3.id,
-    ]
+    subnet_ids              = var.private_subnet_ids
+    endpoint_private_access = true
+    endpoint_public_access  = true
+    public_access_cidrs     = var.admin_cidrs
   }
 
-  # Ensure that IAM Role permissions are created before and deleted
-  # after EKS Cluster handling. Otherwise, EKS will not be able to
-  # properly delete EKS managed EC2 infrastructure such as Security Groups.
-  depends_on = [
-    aws_iam_role_policy_attachment.cluster_AmazonEKSClusterPolicy,
-  ]
+  encryption_config {
+    resources = ["secrets"]
+
+    provider {
+      key_arn = aws_kms_key.eks.arn
+    }
+  }
+
+  depends_on = [aws_iam_role_policy_attachment.cluster]
 }
 
-resource "aws_eks_node_group" "example" {
-  cluster_name    = aws_eks_cluster.example.name
-  node_group_name = "example"
-  node_role_arn   = aws_iam_role.example.arn
-  subnet_ids      = aws_subnet.example[*].id
+resource "aws_eks_node_group" "main" {
+  cluster_name    = aws_eks_cluster.main.name
+  node_group_name = "main"
+  node_role_arn   = aws_iam_role.node.arn
+  subnet_ids      = var.private_subnet_ids
+  instance_types  = ["t3.medium"]
 
   scaling_config {
-    desired_size = 1
-    max_size     = 2
-    min_size     = 1
+    desired_size = 2
+    min_size     = 2
+    max_size     = 4
   }
 
   update_config {
     max_unavailable = 1
   }
 
-  # Ensure that IAM Role permissions are created before and deleted after EKS Node Group handling.
-  # Otherwise, EKS will not be able to properly delete EC2 Instances and Elastic Network Interfaces.
-  depends_on = [
-    aws_iam_role_policy_attachment.example-AmazonEKSWorkerNodePolicy,
-    aws_iam_role_policy_attachment.example-AmazonEKS_CNI_Policy,
-    aws_iam_role_policy_attachment.example-AmazonEC2ContainerRegistryReadOnly,
-  ]
+  depends_on = [aws_iam_role_policy_attachment.node]
 }
 
-resource "aws_eks_access_policy_association" "example" {
-  cluster_name  = aws_eks_cluster.example.name
-  policy_arn    = "arn:aws:eks::aws:cluster-access-policy/AmazonEKSViewPolicy"
-  principal_arn = aws_iam_user.example.arn
+resource "aws_eks_access_entry" "admin" {
+  cluster_name  = aws_eks_cluster.main.name
+  principal_arn = var.admin_principal_arn
+}
+
+resource "aws_eks_access_policy_association" "admin" {
+  cluster_name  = aws_eks_cluster.main.name
+  principal_arn = aws_eks_access_entry.admin.principal_arn
+  policy_arn    = "arn:aws:eks::aws:cluster-access-policy/AmazonEKSClusterAdminPolicy"
 
   access_scope {
-    type       = "namespace"
-    namespaces = ["example-namespace"]
+    type = "cluster"
   }
 }
 
-resource "aws_eks_addon" "example" {
-  cluster_name = aws_eks_cluster.example.name
+resource "aws_eks_addon" "vpc_cni" {
+  cluster_name = aws_eks_cluster.main.name
   addon_name   = "vpc-cni"
 }
 ```
 
-`version = "1.35"` e os tamanhos são do exemplo; pergunte a versão ao usuário (sem `version`, o provider usa a mais recente; **downgrade não é suportado**).
+Versão, tipo e tamanhos são do usuário. Downgrade de versão não é suportado.
 
 ## 4. Argumentos a decidir explicitamente
 
