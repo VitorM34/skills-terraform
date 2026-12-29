@@ -74,3 +74,43 @@ Para encadear, troque `cidr_ipv4` por `referenced_security_group_id = aws_securi
 - [ ] Nenhum 22/3389 aberto para `0.0.0.0/0`
 - [ ] App aceita só do SG do ALB; banco só do SG do app
 - [ ] Saída restrita ao necessário quando possível
+
+## SG padrão, listas de prefixos e outras VPCs
+
+Fontes (lidas em 28/12/2026): https://docs.aws.amazon.com/vpc/latest/userguide/default-security-group.html , provider `r/default_security_group`, `r/ec2_managed_prefix_list`, `r/vpc_security_group_vpc_association`.
+
+- **SG padrão**: recurso criado sem SG cai nele, e ele não pode ser apagado. `aws_default_security_group` adota o SG e **remove todas as regras** no primeiro apply: confira antes se algo o usa.
+- **Prefix list**: uma lista de CIDRs (escritório, VPN) usada em várias regras. O `max_entries` conta na cota de regras do SG. Não misture `entry` inline com `aws_ec2_managed_prefix_list_entry`.
+- **Outras VPCs**: `aws_vpc_security_group_vpc_association` (mesma região). O SG padrão não pode ser compartilhado.
+
+```hcl
+variable "vpc_id" { type = string }
+variable "office_cidr" { type = string }
+variable "app_security_group_id" { type = string }
+
+resource "aws_default_security_group" "locked" {
+  vpc_id = var.vpc_id
+}
+
+resource "aws_ec2_managed_prefix_list" "office" {
+  name           = "office"
+  address_family = "IPv4"
+  max_entries    = 5
+
+  entry {
+    cidr = var.office_cidr
+  }
+}
+
+resource "aws_vpc_security_group_ingress_rule" "office" {
+  security_group_id = var.app_security_group_id
+  prefix_list_id    = aws_ec2_managed_prefix_list.office.id
+  ip_protocol       = "tcp"
+  from_port         = 443
+  to_port           = 443
+}
+```
+
+## O que o SG não filtra
+
+DNS, DHCP, metadados da instância e da tarefa ECS, ativação do Windows, Amazon Time Sync e os IPs reservados do roteador da VPC. Para proteger os metadados, use `metadata_options` (ver `terraform-aws-ec2`). Não abra faixas grandes de portas.
